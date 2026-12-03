@@ -1,0 +1,15 @@
+{
+  "modele": "lxyuan/vit-xray-pneumonia-classification",
+  "dataset_test": "keremberke/chest-xray-classification (test, 582 images)",
+  "accuracy": 0.9674,
+  "accuracy_equilibree": 0.9701,
+  "recall_pneumonia": 0.9635,
+  "precision_pneumonia": 0.99,
+  "f1_pneumonia": 0.9766,
+  "matrice_confusion": {
+    "TN": 167,
+    "FP": 4,
+    "FN": 15,
+    "TP": 396
+  }
+}
