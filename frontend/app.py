@@ -1,4 +1,5 @@
 import base64
+import os
 from html import escape as esc
 from pathlib import Path
 
@@ -6,8 +7,11 @@ import requests
 import streamlit as st
 from PIL import Image
 
-API_URL = "http://localhost:8000"
+API_URL = os.getenv("API_URL", "http://localhost:8000")
 MAX_MB = 10
+LABELS_VALIDES = {"normal", "pneumonia"}
+FORMATS_VALIDES = {"PNG", "JPEG"}
+MAX_PIXELS = 25_000_000
 LOGO = Path(__file__).parent / "assets" / "logo.png"
 
 st.set_page_config(
@@ -178,8 +182,23 @@ st.markdown(
 )
 
 
+def reponse_valide(res) -> bool:
+    """Accepte uniquement {"label": "normal" | "pneumonia", "confidence": 0..1}."""
+    if not isinstance(res, dict):
+        return False
+    label = res.get("label")
+    conf = res.get("confidence")
+    return (
+        isinstance(label, str)
+        and label in LABELS_VALIDES
+        and isinstance(conf, (int, float))
+        and not isinstance(conf, bool)
+        and 0 <= conf <= 1
+    )
+
+
 def carte_resultat(label: str, confiance: float) -> str:
-    pneumonie = label.lower() == "pneumonia"
+    pneumonie = label == "pneumonia"
     couleur = "#D64545" if pneumonie else "#2A9D8F"
     badge = "Alerte" if pneumonie else "Normal"
     titre = (
@@ -227,7 +246,15 @@ with col_gauche:
                     test.verify()
                     fichier.seek(0)
                     image = Image.open(fichier)
+                    # Contrôle du format réel (pas seulement de l'extension)
+                    if image.format not in FORMATS_VALIDES:
+                        st.error("Format non supporté : utilise une vraie image PNG ou JPEG.")
+                        image = None
+                    elif image.width * image.height > MAX_PIXELS:
+                        st.error("Image trop grande en dimensions.")
+                        image = None
                 except Exception:
+                    image = None
                     st.error("Fichier invalide ou corrompu.")
 
         if image is not None:
@@ -268,12 +295,17 @@ with col_droite:
                         )
                         r.raise_for_status()
                         res = r.json()
-                        st.markdown(
-                            carte_resultat(str(res["label"]), float(res["confidence"])),
-                            unsafe_allow_html=True,
-                        )
+                        if not reponse_valide(res):
+                            st.error("Réponse inattendue de l'API : résultat non affiché.")
+                        else:
+                            st.markdown(
+                                carte_resultat(res["label"], float(res["confidence"])),
+                                unsafe_allow_html=True,
+                            )
                     except requests.exceptions.ConnectionError:
                         st.error("L'API est injoignable. Vérifie qu'elle est lancée.")
+                    except requests.exceptions.Timeout:
+                        st.error("L'API met trop de temps à répondre. Réessaie.")
                     except Exception as e:
                         st.error(f"Erreur pendant l'analyse : {e}")
             else:
