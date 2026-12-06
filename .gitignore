@@ -1,6 +1,30 @@
-.ipynb_checkpoints/
+# Python
 __pycache__/
-.env
-*.pyc
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Environnements virtuels (quel que soit leur nom)
 venv/
+.venv/
+*-env/
+
+# Secrets et configuration locale
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Données et poids de modèles (téléchargés à la demande, jamais versionnés)
+data/
+datasets/
+*.pt
+*.safetensors
+*.h5
+
+# Éditeurs et système
+.vscode/
+.idea/
+.DS_Store
+
+# Images extraites du dataset (règle de sécurité : aucune image du dataset dans le dépôt)
 results/faux_negatifs.png
