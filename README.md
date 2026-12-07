@@ -102,7 +102,7 @@ pytest -v
 |---|---|
 | BAQASSE Maroua | Product Owner |
 | ESSKOURY Hanan | Scrum Master |
-| ECHABOKH Imane | Référente sécurité |
+| ECHABOUKH Imane | Référente sécurité |
 | GOUANGA Fatimaezzahra | Développeuse |
 
 ## Licences
