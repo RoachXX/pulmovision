@@ -1,33 +1,43 @@
 """Inférence PulmoVision : image -> classe + probabilité."""
+from io import BytesIO
+
 import torch
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 from transformers import AutoImageProcessor, AutoModelForImageClassification
+
+from preprocessing import preprocess_image
 
 MODEL_ID = "lxyuan/vit-xray-pneumonia-classification"
 
+# _processor n'est plus utilisé pour le prétraitement (voir preprocessing.py).
+# Il reste défini pour ne pas casser les imports existants (notebooks).
 _processor = AutoImageProcessor.from_pretrained(MODEL_ID)
 _model = AutoModelForImageClassification.from_pretrained(MODEL_ID)
 _model.eval()
 
 
+def to_source(image):
+    """Accepte un chemin, des octets, un fichier ouvert ou une PIL.Image.
+    Une PIL.Image est convertie en octets PNG (sans perte) pour être lue par
+    preprocess_image. Inutile dès que preprocessing.py gère PIL.Image."""
+    if isinstance(image, Image.Image):
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+    return image
+
+
 def preprocess(image):
-    """Prétraitement provisoire (processeur Hugging Face).
-    À remplacer par le module d'Imane (US2) quand il sera prêt.
-    Accepte un chemin de fichier ou un objet PIL.Image."""
-    if isinstance(image, str):
-        try:
-            image = Image.open(image)
-        except (FileNotFoundError, UnidentifiedImageError) as e:
-            raise ValueError(f"Image illisible ou introuvable : {e}")
-    image = image.convert("RGB")  # 3 canaux
-    return _processor(images=image, return_tensors="pt")
+    """Prétraitement du projet (US2) : tenseur (1, 3, 224, 224)."""
+    return preprocess_image(to_source(image))
 
 
 def predict(image):
-    """Renvoie {"label": "pneumonia" | "normal", "confidence": float}."""
-    inputs = preprocess(image)
+    """Renvoie {"label": "pneumonia" | "normal", "confidence": float}.
+    Lève PreprocessingError (sous-classe de ValueError) si l'image est refusée."""
+    pixel_values = preprocess(image)
     with torch.no_grad():
-        logits = _model(**inputs).logits
+        logits = _model(pixel_values=pixel_values).logits
     probs = torch.softmax(logits, dim=-1)[0]
     idx = int(probs.argmax())
     return {
