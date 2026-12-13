@@ -1,5 +1,7 @@
 import base64
+import hashlib
 import os
+import re
 from html import escape as esc
 from pathlib import Path
 
@@ -219,6 +221,53 @@ def carte_resultat(label: str, confiance: float) -> str:
     """)
 
 
+def exporter_rapport(fichier, cle: str) -> None:
+    """US17 : bouton « Exporter le rapport », placé sous le résultat."""
+    if st.button("Exporter le rapport", key="exporter_rapport", width="stretch"):
+        with st.spinner("Génération du rapport..."):
+            try:
+                # Nom générique : le nom du fichier d'origine n'est jamais envoyé.
+                r = requests.post(
+                    f"{API_URL}/report",
+                    files={"file": ("image", fichier.getvalue(), fichier.type)},
+                    timeout=60,
+                )
+                if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/pdf"):
+                    cd = r.headers.get("content-disposition", "")
+                    m = re.search(r'filename="([^"]+)"', cd)
+                    st.session_state["rapport"] = {
+                        "cle": cle,
+                        "pdf": r.content,
+                        "nom": m.group(1) if m else "rapport_pulmovision.pdf",
+                    }
+                elif r.status_code == 429:
+                    st.error("Trop de requêtes. Réessaie dans un instant.")
+                elif r.status_code in (400, 413, 415, 422):
+                    try:
+                        detail = r.json().get("detail", "Image refusée.")
+                    except Exception:
+                        detail = "Image refusée."
+                    st.error(f"Rapport impossible : {detail}")
+                else:
+                    st.error("Le rapport n'a pas pu être généré (erreur de l'API).")
+            except requests.exceptions.ConnectionError:
+                st.error("L'API est injoignable. Vérifie qu'elle est lancée.")
+            except requests.exceptions.Timeout:
+                st.error("L'API met trop de temps à répondre. Réessaie.")
+            except Exception:
+                st.error("Erreur pendant la génération du rapport.")
+
+    rapport = st.session_state.get("rapport")
+    if rapport and rapport["cle"] == cle:
+        st.download_button(
+            "Télécharger le PDF",
+            data=rapport["pdf"],
+            file_name=rapport["nom"],
+            mime="application/pdf",
+            width="stretch",
+        )
+
+
 col_gauche, col_droite = st.columns(2, gap="large")
 
 # ---------- Carte 1 : envoi et aperçu ----------
@@ -284,6 +333,7 @@ with col_droite:
                 unsafe_allow_html=True,
             )
         else:
+            cle = hashlib.sha256(fichier.getvalue()).hexdigest()
             lancer = st.button("Lancer l'analyse", type="primary", width="stretch")
             if lancer:
                 with st.spinner("Analyse en cours..."):
@@ -298,17 +348,24 @@ with col_droite:
                         if not reponse_valide(res):
                             st.error("Réponse inattendue de l'API : résultat non affiché.")
                         else:
-                            st.markdown(
-                                carte_resultat(res["label"], float(res["confidence"])),
-                                unsafe_allow_html=True,
-                            )
+                            # Le résultat est gardé pour survivre aux clics suivants (export).
+                            st.session_state["analyse"] = {"cle": cle, "res": res}
+                            st.session_state.pop("rapport", None)
                     except requests.exceptions.ConnectionError:
                         st.error("L'API est injoignable. Vérifie qu'elle est lancée.")
                     except requests.exceptions.Timeout:
                         st.error("L'API met trop de temps à répondre. Réessaie.")
                     except Exception as e:
                         st.error(f"Erreur pendant l'analyse : {e}")
-            else:
+
+            analyse = st.session_state.get("analyse")
+            if analyse and analyse["cle"] == cle:
+                st.markdown(
+                    carte_resultat(analyse["res"]["label"], float(analyse["res"]["confidence"])),
+                    unsafe_allow_html=True,
+                )
+                exporter_rapport(fichier, cle)
+            elif not lancer:
                 st.caption("Clique sur « Lancer l'analyse » pour obtenir la prédiction.")
 
             largeur, hauteur = image.size
