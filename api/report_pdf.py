@@ -1,0 +1,88 @@
+"""US17 : génération du rapport PDF (contenu fixe, sans IA générative)."""
+from datetime import datetime
+from io import BytesIO
+from uuid import uuid4
+
+from PIL import Image
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import cm
+from reportlab.platypus import (
+    Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+)
+
+MODEL_ID = "lxyuan/vit-xray-pneumonia-classification"
+AVERTISSEMENT = "Prototype académique, ne remplace pas l'avis d'un médecin."
+LABELS = {"normal": "Normal", "pneumonia": "Pneumonie"}
+COULEURS = {"normal": colors.HexColor("#2A9D8F"), "pneumonia": colors.HexColor("#D64545")}
+VERT = colors.HexColor("#1F5F6B")
+
+
+def _image_flowable(image: Image.Image, max_w: float, max_h: float) -> RLImage:
+    """Ré-encode l'image en PNG (supprime les métadonnées EXIF) et la met à l'échelle."""
+    img = image.convert("RGB")
+    img.thumbnail((1200, 1200))
+    buf = BytesIO()
+    img.save(buf, "PNG")
+    buf.seek(0)
+    ratio = min(max_w / img.width, max_h / img.height)
+    return RLImage(buf, width=img.width * ratio, height=img.height * ratio)
+
+
+def build_report(image: Image.Image, label: str, confidence: float,
+                 analysis_id: str | None = None,
+                 created_at: datetime | None = None) -> tuple[bytes, str]:
+    """Renvoie (octets du PDF, identifiant de l'analyse)."""
+    if label not in LABELS:
+        raise ValueError("Étiquette inconnue.")
+    analysis_id = analysis_id or uuid4().hex[:12].upper()
+    created_at = created_at or datetime.now()
+    pct = round(min(max(confidence, 0.0), 1.0) * 100)  # même arrondi que l'interface
+
+    styles = getSampleStyleSheet()
+    titre = ParagraphStyle("titre", parent=styles["Title"], textColor=VERT, fontSize=22)
+    normal = ParagraphStyle("normal", parent=styles["Normal"], fontSize=11, leading=15)
+    verdict = ParagraphStyle("verdict", parent=normal, fontSize=14, leading=18,
+                             textColor=COULEURS[label])
+    alerte = ParagraphStyle("alerte", parent=normal, textColor=colors.HexColor("#7A5200"),
+                            backColor=colors.HexColor("#FFF7E6"), borderPadding=8)
+
+    lignes = [
+        ("Identifiant d'analyse", analysis_id),
+        ("Date et heure", created_at.strftime("%d/%m/%Y %H:%M")),
+        ("Modèle utilisé", MODEL_ID),
+        ("Résultat", f"<b>{LABELS[label]}</b>"),
+        ("Probabilité", f"{pct} %"),
+    ]
+    cellules = []
+    for nom, valeur in lignes:
+        style = verdict if nom == "Résultat" else normal
+        cellules.append([Paragraph(nom, normal), Paragraph(valeur, style)])
+    tableau = Table(cellules, colWidths=[5 * cm, 11 * cm])
+    tableau.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBE7DE")),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF6FB")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=A4, leftMargin=2.5 * cm, rightMargin=2.5 * cm,
+        topMargin=2 * cm, bottomMargin=2 * cm,
+        title=f"Rapport PulmoVision {analysis_id}",
+        author="PulmoVision", creator="PulmoVision", subject="Rapport d'analyse",
+    )
+    doc.build([
+        Paragraph("PulmoVision", titre),
+        Paragraph("Rapport d'analyse d'une radiographie thoracique", normal),
+        Spacer(1, 0.6 * cm),
+        tableau,
+        Spacer(1, 0.6 * cm),
+        _image_flowable(image, 16 * cm, 10 * cm),
+        Spacer(1, 0.6 * cm),
+        Paragraph(f"<b>Avertissement.</b> {AVERTISSEMENT}", alerte),
+    ])
+    return buffer.getvalue(), analysis_id
