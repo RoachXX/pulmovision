@@ -12,6 +12,7 @@ Lancement (depuis le dossier api/) :
 Documentation Swagger : http://localhost:8000/docs
 """
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -20,10 +21,16 @@ from fastapi.middleware.cors import CORSMiddleware
 import model_service
 from routers import health, predict, report
 
+logger = logging.getLogger("pulmovision")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    model_service.charger()  # le modèle est chargé une seule fois, au démarrage
+    try:
+        model_service.charger()  # le modèle est chargé une seule fois, au démarrage
+    except model_service.ModeleIndisponible:
+        # L'API démarre quand même : /predict répondra 503 au lieu de planter.
+        logger.exception("Le modèle n'a pas pu être chargé au démarrage")
     yield
 
 
