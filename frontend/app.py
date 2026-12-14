@@ -198,6 +198,13 @@ def reponse_valide(res) -> bool:
         and 0 <= conf <= 1
     )
 
+def message_429(r) -> str:
+    """Message pour l'erreur 429 (trop de requêtes), avec le délai donné par l'API."""
+    attente = r.headers.get("Retry-After")
+    if attente and attente.isdigit():
+        return f"Trop de requêtes. Réessaie dans {attente} secondes."
+    return "Trop de requêtes. Réessaie dans un instant."
+
 
 def carte_resultat(label: str, confiance: float) -> str:
     pneumonie = label == "pneumonia"
@@ -241,7 +248,7 @@ def exporter_rapport(fichier, cle: str) -> None:
                         "nom": m.group(1) if m else "rapport_pulmovision.pdf",
                     }
                 elif r.status_code == 429:
-                    st.error("Trop de requêtes. Réessaie dans un instant.")
+                    st.error(message_429(r))
                 elif r.status_code in (400, 413, 415, 422):
                     try:
                         detail = r.json().get("detail", "Image refusée.")
@@ -343,14 +350,17 @@ with col_droite:
                             files={"file": (fichier.name, fichier.getvalue(), fichier.type)},
                             timeout=30,
                         )
-                        r.raise_for_status()
-                        res = r.json()
-                        if not reponse_valide(res):
-                            st.error("Réponse inattendue de l'API : résultat non affiché.")
+                        if r.status_code == 429:
+                            st.error(message_429(r))
                         else:
-                            # Le résultat est gardé pour survivre aux clics suivants (export).
-                            st.session_state["analyse"] = {"cle": cle, "res": res}
-                            st.session_state.pop("rapport", None)
+                            r.raise_for_status()
+                            res = r.json()
+                            if not reponse_valide(res):
+                                st.error("Réponse inattendue de l'API : résultat non affiché.")
+                            else:
+                                # Le résultat est gardé pour survivre aux clics suivants (export).
+                                st.session_state["analyse"] = {"cle": cle, "res": res}
+                                st.session_state.pop("rapport", None)
                     except requests.exceptions.ConnectionError:
                         st.error("L'API est injoignable. Vérifie qu'elle est lancée.")
                     except requests.exceptions.Timeout:

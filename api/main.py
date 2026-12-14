@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from routers import health, predict, report
+from security import RateLimitMiddleware, SecurityHeadersMiddleware
 
 app = FastAPI(
     title="PulmoVision API",
@@ -35,3 +36,5 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(predict.router)
 app.include_router(report.router)
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
