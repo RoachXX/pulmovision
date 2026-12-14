@@ -86,7 +86,7 @@ def test_la_limite_se_renouvelle_apres_la_fenetre():
 
 
 def test_application_reelle_a_les_en_tetes_de_securite():
-    # Ce test réussit une fois les deux middlewares ajoutés dans main.py.
+    # Vérifie que les middlewares sont bien branchés dans main.py.
     from main import app
 
     response = TestClient(app).get("/health")

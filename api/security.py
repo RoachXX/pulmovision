@@ -1,6 +1,6 @@
 """US12 : en-têtes de sécurité HTTP et limitation des requêtes.
 
-Deux middlewares, branchés dans main.py (voir les deux lignes à ajouter en bas de ce fichier).
+Deux middlewares, branchés dans main.py.
 
 Limites connues (acceptables pour un prototype) :
 - le compteur est en mémoire et propre à un processus ;
@@ -72,12 +72,3 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             recent.append(now)
         return await call_next(request)
 
-
-# ---------------------------------------------------------------------------
-# À ajouter dans main.py (après les include_router) :
-#
-#   from security import RateLimitMiddleware, SecurityHeadersMiddleware
-#   app.add_middleware(RateLimitMiddleware)
-#   app.add_middleware(SecurityHeadersMiddleware)  # en dernier = couche la plus externe,
-#                                                  # pour que même les réponses 429 aient les en-têtes
-# ---------------------------------------------------------------------------
