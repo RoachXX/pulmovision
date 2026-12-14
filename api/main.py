@@ -12,15 +12,26 @@ Lancement (depuis le dossier api/) :
 Documentation Swagger : http://localhost:8000/docs
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import model_service
 from routers import health, predict, report
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    model_service.charger()  # le modèle est chargé une seule fois, au démarrage
+    yield
+
 
 app = FastAPI(
     title="PulmoVision API",
     description="API de détection de pneumonie sur radiographies thoraciques.",
     version="0.2.0",
+    lifespan=lifespan,
 )
 
 # Origines autorisées pour un frontend navigateur en local. Avec Streamlit (qui appelle
