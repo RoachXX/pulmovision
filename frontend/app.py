@@ -9,7 +9,12 @@ import requests
 import streamlit as st
 from PIL import Image
 
+# Adresse de l'API et délai d'attente configurables (variables d'environnement).
 API_URL = os.getenv("API_URL", "http://localhost:8000")
+try:
+    API_TIMEOUT = float(os.getenv("API_TIMEOUT", "30"))
+except ValueError:
+    API_TIMEOUT = 30.0
 MAX_MB = 10
 LABELS_VALIDES = {"normal", "pneumonia"}
 FORMATS_VALIDES = {"PNG", "JPEG"}
@@ -199,6 +204,50 @@ def reponse_valide(res) -> bool:
     )
 
 
+def detail_api(reponse, defaut: str) -> str:
+    """Motif d'erreur renvoyé par l'API (texte seulement), sinon un message par défaut."""
+    try:
+        detail = reponse.json().get("detail")
+    except Exception:
+        return defaut
+    return detail if isinstance(detail, str) and detail else defaut
+
+
+def appeler_api(fichier):
+    """Envoie l'image à POST /predict (US6).
+
+    Renvoie (résultat, None) si tout va bien, sinon (None, message d'erreur).
+    Chaque type d'erreur a un message distinct, sans détail interne.
+    """
+    try:
+        # Nom générique : le nom du fichier d'origine n'est jamais envoyé.
+        r = requests.post(
+            f"{API_URL}/predict",
+            files={"file": ("image", fichier.getvalue(), fichier.type)},
+            timeout=API_TIMEOUT,
+        )
+    except requests.exceptions.ConnectionError:
+        return None, "Serveur arrêté ou injoignable : vérifie que l'API est lancée."
+    except requests.exceptions.Timeout:
+        return None, "Délai dépassé : le serveur met trop de temps à répondre. Réessaie."
+    except requests.exceptions.RequestException:
+        return None, "Erreur de communication avec le serveur. Réessaie."
+
+    if r.status_code == 200:
+        try:
+            return r.json(), None
+        except ValueError:
+            return None, "Réponse inattendue de l'API : résultat non affiché."
+    if r.status_code in (400, 413, 415, 422):
+        motif = detail_api(r, "Fichier refusé par le serveur.")
+        return None, f"Fichier refusé : {motif}"
+    if r.status_code == 429:
+        return None, "Trop de requêtes. Réessaie dans un instant."
+    if r.status_code == 503:
+        return None, "Service d'analyse temporairement indisponible. Réessaie plus tard."
+    return None, "Erreur interne du serveur. Réessaie plus tard."
+
+
 def carte_resultat(label: str, confiance: float) -> str:
     pneumonie = label == "pneumonia"
     couleur = "#D64545" if pneumonie else "#2A9D8F"
@@ -215,7 +264,7 @@ def carte_resultat(label: str, confiance: float) -> str:
       <div>
         <div class="pv-badge">{badge}</div>
         <h3>{titre}</h3>
-        <p>Score de confiance du modèle. Résultat indicatif, à confirmer par un professionnel de santé.</p>
+        <p>Probabilité estimée par le modèle : {pct} %. Prototype académique, ne remplace pas l'avis d'un médecin.</p>
       </div>
     </div>
     """)
@@ -336,27 +385,18 @@ with col_droite:
             cle = hashlib.sha256(fichier.getvalue()).hexdigest()
             lancer = st.button("Lancer l'analyse", type="primary", width="stretch")
             if lancer:
+                # Un nouvel essai efface l'ancien résultat, pour ne jamais l'afficher à côté d'une erreur.
+                st.session_state.pop("analyse", None)
+                st.session_state.pop("rapport", None)
                 with st.spinner("Analyse en cours..."):
-                    try:
-                        r = requests.post(
-                            f"{API_URL}/predict",
-                            files={"file": (fichier.name, fichier.getvalue(), fichier.type)},
-                            timeout=30,
-                        )
-                        r.raise_for_status()
-                        res = r.json()
-                        if not reponse_valide(res):
-                            st.error("Réponse inattendue de l'API : résultat non affiché.")
-                        else:
-                            # Le résultat est gardé pour survivre aux clics suivants (export).
-                            st.session_state["analyse"] = {"cle": cle, "res": res}
-                            st.session_state.pop("rapport", None)
-                    except requests.exceptions.ConnectionError:
-                        st.error("L'API est injoignable. Vérifie qu'elle est lancée.")
-                    except requests.exceptions.Timeout:
-                        st.error("L'API met trop de temps à répondre. Réessaie.")
-                    except Exception as e:
-                        st.error(f"Erreur pendant l'analyse : {e}")
+                    res, erreur = appeler_api(fichier)
+                if erreur:
+                    st.error(erreur)
+                elif not reponse_valide(res):
+                    st.error("Réponse inattendue de l'API : résultat non affiché.")
+                else:
+                    # Le résultat est gardé pour survivre aux clics suivants (export).
+                    st.session_state["analyse"] = {"cle": cle, "res": res}
 
             analyse = st.session_state.get("analyse")
             if analyse and analyse["cle"] == cle:
