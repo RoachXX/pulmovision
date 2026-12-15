@@ -8,11 +8,17 @@ from transformers import AutoImageProcessor, AutoModelForImageClassification
 from preprocessing import preprocess_image
 
 MODEL_ID = "lxyuan/vit-xray-pneumonia-classification"
+# Version figée du modèle : les poids téléchargés ne peuvent pas changer sans prévenir.
+MODEL_REVISION = "2187224687021e1dac2d850bb18e40b8a6f7bf7b"
 
 # _processor n'est plus utilisé pour le prétraitement (voir preprocessing.py).
 # Il reste défini pour ne pas casser les imports existants (notebooks).
-_processor = AutoImageProcessor.from_pretrained(MODEL_ID)
-_model = AutoModelForImageClassification.from_pretrained(MODEL_ID)
+_processor = AutoImageProcessor.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
+_model = AutoModelForImageClassification.from_pretrained(
+    MODEL_ID,
+    revision=MODEL_REVISION,
+    use_safetensors=True,
+)
 _model.eval()
 
 
