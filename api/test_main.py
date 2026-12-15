@@ -10,6 +10,7 @@ import io
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import model_service
 from main import app
 
 client = TestClient(app)
@@ -52,3 +53,24 @@ def test_predict_rejects_pdf():
 def test_predict_requires_a_file():
     response = client.post("/predict")
     assert response.status_code == 422
+
+
+def test_predict_modele_indisponible(monkeypatch):
+    def en_panne(data):
+        raise model_service.ModeleIndisponible("x")
+
+    monkeypatch.setattr(model_service, "analyser", en_panne)
+    response = client.post("/predict", files={"file": ("image.png", _png_bytes(), "image/png")})
+    assert response.status_code == 503
+    assert "indisponible" in response.json()["detail"]
+
+
+def test_predict_erreur_interne_sans_details(monkeypatch):
+    def plante(data):
+        raise RuntimeError("secret C:\\chemin\\interne")
+
+    monkeypatch.setattr(model_service, "analyser", plante)
+    response = client.post("/predict", files={"file": ("image.png", _png_bytes(), "image/png")})
+    assert response.status_code == 500
+    assert "secret" not in response.text
+    assert "C:" not in response.text
