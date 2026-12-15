@@ -14,12 +14,18 @@ if str(_SRC) not in sys.path:
 _predict = None
 
 
+class ModeleIndisponible(RuntimeError):
+    """Le modèle n'a pas pu être chargé."""
+
+
 def charger():
     """Charge le modèle (une seule fois) et renvoie la fonction predict."""
     global _predict
     if _predict is None:
-        from inference import predict  # charge le modèle à cet instant
-
+        try:
+            from inference import predict  # charge le modèle à cet instant
+        except Exception as exc:
+            raise ModeleIndisponible("Modèle indisponible.") from exc
         _predict = predict
     return _predict
 
@@ -29,5 +35,6 @@ def analyser(data: bytes) -> dict:
 
     Renvoie {"label": "pneumonia" | "normal", "confidence": float}.
     Lève ValueError si l'image est refusée.
+    Lève ModeleIndisponible si le modèle n'a pas pu être chargé.
     """
     return charger()(data)
