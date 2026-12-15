@@ -57,7 +57,7 @@ async def validate_file(file: UploadFile) -> bytes:
     except HTTPException:
         # On relaie les erreurs métier sans les transformer.
         raise
-    except (UnidentifiedImageError, OSError, ValueError):
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
         # Message générique : aucun détail interne n'est exposé.
         raise HTTPException(status_code=400, detail="Contenu d'image invalide.")
 

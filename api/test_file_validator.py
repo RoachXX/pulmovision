@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from PIL import Image
 from starlette.datastructures import UploadFile
 
-from app.services.file_validator import validate_file
+from file_validator import validate_file
 
 
 def _make_upload(
@@ -127,3 +127,30 @@ async def test_accept_valid_jpeg() -> None:
 
     assert result == content
     assert isinstance(result, bytes)
+
+
+@pytest.mark.asyncio
+async def test_reject_truncated_image() -> None:
+    """Image tronquée (PNG coupé en plein milieu) -> 400."""
+    content = _make_image_bytes(fmt="PNG", size=(224, 224))
+    truncated = content[: len(content) // 2]
+    file = _make_upload(truncated, filename="broken.png", content_type="image/png")
+
+    with pytest.raises(HTTPException) as exc:
+        await validate_file(file)
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == "Contenu d'image invalide."
+
+
+@pytest.mark.asyncio
+async def test_reject_real_format_mismatch_gif_named_png() -> None:
+    """Vrai format non autorisé (GIF nommé .png) -> 400 (validation sur contenu réel)."""
+    content = _make_image_bytes(fmt="GIF", size=(64, 64))
+    file = _make_upload(content, filename="fake.png", content_type="image/png")
+
+    with pytest.raises(HTTPException) as exc:
+        await validate_file(file)
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == "Format réel non autorisé."
