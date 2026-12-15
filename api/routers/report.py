@@ -12,8 +12,8 @@ from report_pdf import build_report
 router = APIRouter(tags=["rapport"])
 
 
-# --- TEMPORAIRE : à remplacer par la fonction de validation partagée d'Imane (US8)
-# --- dès qu'elle est fusionnée.
+# --- TODO T8.2 (US8) : TEMPORAIRE, à remplacer par la fonction de validation
+# --- partagée d'Imane dès qu'elle est fusionnée.
 def _valider_et_ouvrir(data: bytes) -> Image.Image:
     try:
         return Image.open(BytesIO(data)).convert("RGB")

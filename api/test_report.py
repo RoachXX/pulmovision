@@ -159,6 +159,21 @@ def test_fichier_obligatoire():
     assert client.post("/report").status_code == 422
 
 
+# ---------- Erreur interne : aucun détail ne fuit ----------
+
+def test_erreur_interne_sans_details(monkeypatch):
+    def boom(data):
+        raise RuntimeError("secret interne")
+
+    monkeypatch.setattr(model_service, "analyser", boom)
+    # raise_server_exceptions=False : on veut la réponse 500, pas l'exception dans le test
+    c = TestClient(app, raise_server_exceptions=False)
+    r = c.post("/report", files={"file": ("radio.png", _image(), "image/png")})
+    assert r.status_code == 500
+    assert "secret interne" not in r.text
+    assert "Traceback" not in r.text
+
+
 # ---------- Intégration avec le vrai modèle (désactivée par défaut) ----------
 
 @pytest.mark.skipif(not os.getenv("RUN_REAL_MODEL"),
