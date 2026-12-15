@@ -83,3 +83,28 @@ def test_identique_au_processeur_officiel():
     Image.fromarray(pixels).save(buffer, "PNG")
     expected = processor(Image.fromarray(pixels), return_tensors="pt")["pixel_values"]
     assert torch.allclose(pp.preprocess_image(buffer.getvalue()), expected, atol=0.02)
+
+
+@pytest.mark.parametrize("mode", ["RGB", "L", "RGBA", "P", "CMYK"])
+def test_accepte_pil_image(mode):
+    image = Image.new(mode, (300, 200), 128)
+    x = pp.preprocess_image(image)
+    assert x.shape == (1, 3, 224, 224)
+    assert image.mode == mode and image.size == (300, 200)  # entrée non modifiée
+
+
+def test_pil_image_identique_aux_bytes():
+    data = make_bytes("RGB", "PNG")
+    assert torch.equal(pp.preprocess_image(Image.open(BytesIO(data))),
+                       pp.preprocess_image(data))
+
+
+def test_pil_image_16_bits_non_sature():
+    image = Image.fromarray(np.full((300, 300), 32768, dtype=np.uint16))
+    assert abs(pp.preprocess_image(image).mean().item()) < 0.02
+
+
+def test_pil_image_dimensions_excessives(monkeypatch):
+    monkeypatch.setattr(pp, "MAX_PIXELS", 1000)
+    with pytest.raises(pp.PreprocessingError, match="dimensions"):
+        pp.preprocess_image(Image.new("RGB", (500, 400)))
