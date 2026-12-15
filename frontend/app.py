@@ -395,7 +395,7 @@ with col_droite:
             st.markdown(
                 html("""
                 <div class="pv-empty">
-                  <div class="ico">🫁</div>
+                  <div class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 64 64" aria-hidden="true"><path d="M27 22C18 22 8 36 7 49C6.5 57 12 60.5 18 58.5C24 56.5 27.500 52 27.500 45Z" fill="#F4978E" stroke="#D9625A" stroke-width="2" stroke-linejoin="round"/><path d="M37 22C46 22 56 36 57 49C57.500 57 52 60.500 46 58.500C40 56.500 36.500 52 36.500 45Z" fill="#F4978E" stroke="#D9625A" stroke-width="2" stroke-linejoin="round"/><path d="M16 38C13 43 12.500 48 13.500 52M48 38C51 43 51.500 48 50.500 52" fill="none" stroke="#FBC4BD" stroke-width="2.500" stroke-linecap="round"/><rect x="29.500" y="4" width="5" height="26" rx="2.500" fill="#F9B8B0" stroke="#D9625A" stroke-width="1.800"/><path d="M29.500 10H34.500M29.500 15H34.500M29.500 20H34.500" stroke="#D9625A" stroke-width="1.200"/><path d="M32 28C32 34 27 36 22 42M32 28C32 34 37 36 42 42" fill="none" stroke="#D9625A" stroke-width="2.200" stroke-linecap="round"/><path d="M25 38C22 38 19 40 17 43M39 38C42 38 45 40 47 43" fill="none" stroke="#D9625A" stroke-width="1.600" stroke-linecap="round"/></svg></div>
                   <b>En attente d'une radiographie</b>
                   Envoie une image à gauche pour activer l'analyse.
                 </div>
