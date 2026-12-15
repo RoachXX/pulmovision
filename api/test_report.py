@@ -9,6 +9,7 @@ Pour tester avec le vrai modèle : définir RUN_REAL_MODEL=1 puis
 import os
 import re
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,7 @@ from pypdf import PdfReader
 
 from main import app
 import model_service
+import report_pdf
 
 _ANALYSER_REEL = model_service.analyser  # gardé pour le test d'intégration
 
@@ -99,8 +101,15 @@ def test_le_pdf_reprend_le_resultat_de_l_analyse(monkeypatch, label, confiance, 
 
 def test_le_pdf_contient_limage_analysee():
     r = _envoyer()
-    # >= 1 : la radio analysée, plus éventuellement le logo dans l'en-tête
+    # >= 1 : la radio analysée, plus le logo dans l'en-tête
     assert len(_lire_pdf(r).pages[0].images) >= 1
+
+
+def test_le_logo_est_dans_le_pdf(monkeypatch):
+    avec = len(_lire_pdf(_envoyer()).pages[0].images)
+    monkeypatch.setattr(report_pdf, "LOGO", Path("absent.png"))
+    sans = len(_lire_pdf(_envoyer()).pages[0].images)
+    assert avec == sans + 1
 
 
 def test_lidentifiant_du_pdf_est_celui_du_nom_de_fichier():

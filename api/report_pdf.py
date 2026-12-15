@@ -32,13 +32,18 @@ def _image_flowable(image: Image.Image, max_w: float, max_h: float) -> RLImage:
     return RLImage(buf, width=img.width * ratio, height=img.height * ratio)
 
 
-def _logo_flowable(hauteur: float):
-    """Logo de l'application, ou None s'il est absent."""
+def _logo_flowable(max_h: float, max_w: float):
+    """Logo de l'application, ou None s'il est absent ou illisible."""
     if not LOGO.exists():
         return None
-    with Image.open(LOGO) as logo:
-        largeur_px, hauteur_px = logo.size
-    return RLImage(str(LOGO), width=hauteur * largeur_px / hauteur_px, height=hauteur)
+    try:
+        with Image.open(LOGO) as logo:
+            largeur_px, hauteur_px = logo.size
+        ratio = min(max_w / largeur_px, max_h / hauteur_px)
+        return RLImage(str(LOGO), width=largeur_px * ratio, height=hauteur_px * ratio,
+                       mask="auto")
+    except Exception:
+        return None
 
 
 def build_report(image: Image.Image, label: str, confidence: float,
@@ -60,7 +65,7 @@ def build_report(image: Image.Image, label: str, confidence: float,
                             backColor=colors.HexColor("#FFF7E6"), borderPadding=8)
 
     titre_gauche = ParagraphStyle("titre_gauche", parent=titre, alignment=0)  # aligné à gauche
-    logo = _logo_flowable(2 * cm)
+    logo = _logo_flowable(2 * cm, 2.6 * cm)
     entete_texte = [
         Paragraph("PulmoVision", titre_gauche),
         Paragraph("Rapport d'analyse d'une radiographie thoracique", normal),
