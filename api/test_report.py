@@ -165,6 +165,21 @@ def test_image_invalide_refusee(nom, contenu, type_):
     assert "Traceback" not in r.text and "Error" not in r.text  # pas de détails internes
 
 
+def test_fichier_trop_gros_refuse():
+    # 10 Mo + 1 octet : même limite que /predict (US8)
+    r = _envoyer("grosse.png", b"0" * (10 * 1024 * 1024 + 1), "image/png")
+    assert r.status_code == 413
+    assert "Traceback" not in r.text
+
+
+def test_dimensions_excessives_refusees():
+    buf = BytesIO()
+    Image.new("RGB", (5000, 10)).save(buf, "PNG")
+    r = _envoyer("large.png", buf.getvalue(), "image/png")
+    assert r.status_code == 400
+    assert "Traceback" not in r.text
+
+
 def test_fichier_obligatoire():
     assert client.post("/report").status_code == 422
 
