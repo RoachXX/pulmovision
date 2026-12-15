@@ -99,7 +99,8 @@ def test_le_pdf_reprend_le_resultat_de_l_analyse(monkeypatch, label, confiance, 
 
 def test_le_pdf_contient_limage_analysee():
     r = _envoyer()
-    assert len(_lire_pdf(r).pages[0].images) == 1
+    # >= 1 : la radio analysée, plus éventuellement le logo dans l'en-tête
+    assert len(_lire_pdf(r).pages[0].images) >= 1
 
 
 def test_lidentifiant_du_pdf_est_celui_du_nom_de_fichier():

@@ -1,6 +1,7 @@
 """US17 : génération du rapport PDF (contenu fixe, sans IA générative)."""
 from datetime import datetime
 from io import BytesIO
+from pathlib import Path
 from uuid import uuid4
 
 from PIL import Image
@@ -17,6 +18,7 @@ AVERTISSEMENT = "Prototype académique, ne remplace pas l'avis d'un médecin."
 LABELS = {"normal": "Normal", "pneumonia": "Pneumonie"}
 COULEURS = {"normal": colors.HexColor("#2A9D8F"), "pneumonia": colors.HexColor("#D64545")}
 VERT = colors.HexColor("#1F5F6B")
+LOGO = Path(__file__).parent / "assets" / "logo.png"  # chemin fixe, jamais un nom venant du client
 
 
 def _image_flowable(image: Image.Image, max_w: float, max_h: float) -> RLImage:
@@ -28,6 +30,15 @@ def _image_flowable(image: Image.Image, max_w: float, max_h: float) -> RLImage:
     buf.seek(0)
     ratio = min(max_w / img.width, max_h / img.height)
     return RLImage(buf, width=img.width * ratio, height=img.height * ratio)
+
+
+def _logo_flowable(hauteur: float):
+    """Logo de l'application, ou None s'il est absent."""
+    if not LOGO.exists():
+        return None
+    with Image.open(LOGO) as logo:
+        largeur_px, hauteur_px = logo.size
+    return RLImage(str(LOGO), width=hauteur * largeur_px / hauteur_px, height=hauteur)
 
 
 def build_report(image: Image.Image, label: str, confidence: float,
@@ -47,6 +58,22 @@ def build_report(image: Image.Image, label: str, confidence: float,
                              textColor=COULEURS[label])
     alerte = ParagraphStyle("alerte", parent=normal, textColor=colors.HexColor("#7A5200"),
                             backColor=colors.HexColor("#FFF7E6"), borderPadding=8)
+
+    titre_gauche = ParagraphStyle("titre_gauche", parent=titre, alignment=0)  # aligné à gauche
+    logo = _logo_flowable(2 * cm)
+    entete_texte = [
+        Paragraph("PulmoVision", titre_gauche),
+        Paragraph("Rapport d'analyse d'une radiographie thoracique", normal),
+    ]
+    if logo is not None:
+        entete = Table([[logo, entete_texte]], colWidths=[3 * cm, 13 * cm])
+        entete.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ]))
+        elements_entete = [entete]
+    else:
+        elements_entete = entete_texte
 
     lignes = [
         ("Identifiant d'analyse", analysis_id),
@@ -76,8 +103,7 @@ def build_report(image: Image.Image, label: str, confidence: float,
         author="PulmoVision", creator="PulmoVision", subject="Rapport d'analyse",
     )
     doc.build([
-        Paragraph("PulmoVision", titre),
-        Paragraph("Rapport d'analyse d'une radiographie thoracique", normal),
+        *elements_entete,
         Spacer(1, 0.6 * cm),
         tableau,
         Spacer(1, 0.6 * cm),
