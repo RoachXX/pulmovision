@@ -8,12 +8,14 @@ Projet du module « Agile Project Management » (FST Marrakech, Cycle ingénieur
 ## Architecture
 
 ```
-[Interface Streamlit] --HTTP--> [API FastAPI] --> [Modèle ViT (PyTorch, Hugging Face)]
+[Interface Streamlit] --HTTP--> [API FastAPI] --> [Prétraitement] --> [Modèle ViT (PyTorch, Hugging Face)]
 ```
+
+Le modèle est chargé **une seule fois au démarrage de l'API**, puis réutilisé pour chaque image.
 
 | Dossier | Contenu |
 |---|---|
-| `api/` | API FastAPI et ses tests |
+| `api/` | API FastAPI (routeurs `/predict`, `/report`, `/health`), service d'analyse et tests |
 | `frontend/` | Interface Streamlit |
 | `notebooks/` | Exploration du dataset et évaluation du modèle |
 | `src/` | Prétraitement (US2) et inférence : `inference.py` avec la fonction `predict()` (US3) |
@@ -21,7 +23,7 @@ Projet du module « Agile Project Management » (FST Marrakech, Cycle ingénieur
 
 ## Modèle et données
 
-- Modèle : [`lxyuan/vit-xray-pneumonia-classification`](https://huggingface.co/lxyuan/vit-xray-pneumonia-classification) (Vision Transformer pré-entraîné, licence Apache-2.0), utilisé sans entraînement.
+- Modèle : [`lxyuan/vit-xray-pneumonia-classification`](https://huggingface.co/lxyuan/vit-xray-pneumonia-classification) (Vision Transformer pré-entraîné, licence Apache-2.0), utilisé sans entraînement. Sa révision est figée dans `src/inference.py`.
 - Données d'évaluation : [`keremberke/chest-xray-classification`](https://huggingface.co/datasets/keremberke/chest-xray-classification) (licence CC BY 4.0), jeu de test de 582 images.
 - Le dataset n'est pas stocké dans le dépôt : il est téléchargé depuis Hugging Face.
 
@@ -53,14 +55,20 @@ importe le script d'inférence depuis `src/` (`sys.path.append("../src")`).
 
 ## Lancer l'application
 
+**Connexion internet requise au premier démarrage.** L'API télécharge le modèle depuis Hugging Face
+(environ 330 Mo) au premier lancement, puis le garde en cache. Sans internet et sans cache, l'API démarre
+mais `/predict` répond 503 (service indisponible). Avant une démonstration, lancez l'API une fois avec internet.
+
 Dans deux terminaux séparés :
 
 ```bash
 # Terminal 1 : API (http://localhost:8000, documentation sur /docs)
 cd api
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+uvicorn main:app --port 8000
 ```
+
+Attendez le message `Application startup complete` (quelques secondes : le modèle se charge).
 
 ```bash
 # Terminal 2 : interface (http://localhost:8501)
@@ -68,6 +76,9 @@ cd frontend
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+L'adresse de l'API et le délai d'attente de l'interface se règlent avec les variables d'environnement
+`API_URL` (par défaut `http://localhost:8000`) et `API_TIMEOUT` (par défaut 30 secondes).
 
 ## Résultats du modèle de référence (US3)
 
@@ -80,12 +91,20 @@ streamlit run app.py
 15 pneumonies sur 411 sont classées normales (faux négatifs). Détails dans `results/` et
 `notebooks/US3_baseline.ipynb`.
 
+Temps de réponse de `/predict` (US6) : environ 0,5 s par image sur un poste standard, modèle déjà chargé
+(objectif : moins de 5 s).
+
 ## Tests
 
 ```bash
 cd api
 pytest -v
 ```
+
+Les tests de `api/test_parcours.py` (parcours complet avec de vraies radiographies) sont **ignorés (skipped)**
+si le dossier local `~/radios_test` est absent : les radiographies ne sont jamais versionnées. Pour les
+exécuter, placez-y `normal.png` et `pneumonia.png` (ou indiquez un autre dossier avec la variable
+`PULMOVISION_RADIOS`).
 
 ## Règles d'équipe
 
