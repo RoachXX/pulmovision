@@ -1,9 +1,15 @@
 """Tests de l'US17 (T17.5) : rapport PDF et endpoint POST /report.
 
 Lancer depuis le dossier api/ :  python -m pytest test_report.py -v
+
+L'analyse du modèle est simulée par défaut (le modèle fait environ 2 Go).
+Pour tester avec le vrai modèle : définir RUN_REAL_MODEL=1 puis
+    python -m pytest test_report.py -k vrai_modele -v
 """
+import os
 import re
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,11 +17,22 @@ from PIL import Image
 from pypdf import PdfReader
 
 from main import app
+import model_service
+import report_pdf
+
+_ANALYSER_REEL = model_service.analyser  # gardé pour le test d'intégration
 
 client = TestClient(app)
 
 AVERTISSEMENT = "Prototype académique, ne remplace pas l'avis d'un médecin."
 MODELE = "lxyuan/vit-xray-pneumonia-classification"
+
+
+@pytest.fixture(autouse=True)
+def analyse_simulee(monkeypatch):
+    """Simule l'analyse : les tests ne chargent pas le vrai modèle."""
+    monkeypatch.setattr(model_service, "analyser",
+                        lambda data: {"label": "pneumonia", "confidence": 0.94})
 
 
 def _image(format_: str = "PNG") -> bytes:
@@ -67,9 +84,32 @@ def test_le_pdf_contient_tous_les_champs():
     assert AVERTISSEMENT in texte
 
 
+@pytest.mark.parametrize("label, confiance, mot, autre, pourcent", [
+    ("normal", 0.12, "Normal", "Pneumonie", r"\b12 %"),
+    ("pneumonia", 0.87, "Pneumonie", "Normal", r"\b87 %"),
+])
+def test_le_pdf_reprend_le_resultat_de_l_analyse(monkeypatch, label, confiance, mot, autre, pourcent):
+    # Le rapport doit afficher le même verdict et la même probabilité que l'analyse
+    # (critère d'acceptation de l'US17) : il ne doit plus être codé en dur.
+    monkeypatch.setattr(model_service, "analyser",
+                        lambda data: {"label": label, "confidence": confiance})
+    texte = _texte(_envoyer())
+    assert mot in texte
+    assert autre not in texte
+    assert re.search(pourcent, texte)
+
+
 def test_le_pdf_contient_limage_analysee():
     r = _envoyer()
-    assert len(_lire_pdf(r).pages[0].images) == 1
+    # >= 1 : la radio analysée, plus le logo dans l'en-tête
+    assert len(_lire_pdf(r).pages[0].images) >= 1
+
+
+def test_le_logo_est_dans_le_pdf(monkeypatch):
+    avec = len(_lire_pdf(_envoyer()).pages[0].images)
+    monkeypatch.setattr(report_pdf, "LOGO", Path("absent.png"))
+    sans = len(_lire_pdf(_envoyer()).pages[0].images)
+    assert avec == sans + 1
 
 
 def test_lidentifiant_du_pdf_est_celui_du_nom_de_fichier():
@@ -127,3 +167,29 @@ def test_image_invalide_refusee(nom, contenu, type_):
 
 def test_fichier_obligatoire():
     assert client.post("/report").status_code == 422
+
+
+# ---------- Erreur interne : aucun détail ne fuit ----------
+
+def test_erreur_interne_sans_details(monkeypatch):
+    def boom(data):
+        raise RuntimeError("secret interne")
+
+    monkeypatch.setattr(model_service, "analyser", boom)
+    # raise_server_exceptions=False : on veut la réponse 500, pas l'exception dans le test
+    c = TestClient(app, raise_server_exceptions=False)
+    r = c.post("/report", files={"file": ("radio.png", _image(), "image/png")})
+    assert r.status_code == 500
+    assert "secret interne" not in r.text
+    assert "Traceback" not in r.text
+
+
+# ---------- Intégration avec le vrai modèle (désactivée par défaut) ----------
+
+@pytest.mark.skipif(not os.getenv("RUN_REAL_MODEL"),
+                    reason="Charge le modèle de 2 Go : définir RUN_REAL_MODEL=1 pour l'activer")
+def test_report_avec_le_vrai_modele(monkeypatch):
+    monkeypatch.setattr(model_service, "analyser", _ANALYSER_REEL)
+    r = _envoyer()
+    assert r.status_code == 200
+    assert re.search(r"(Normal|Pneumonie)", _texte(r))
