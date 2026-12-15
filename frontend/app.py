@@ -21,6 +21,11 @@ FORMATS_VALIDES = {"PNG", "JPEG"}
 MAX_PIXELS = 25_000_000
 LOGO = Path(__file__).parent / "assets" / "logo.png"
 
+# Nom générique envoyé à l'API : jamais le nom fourni par le client.
+# L'extension est déduite du content-type pour rester compatible avec
+# la validation partagée (US8) qui contrôle l'extension.
+EXT = {"image/png": "png", "image/jpeg": "jpg"}
+
 st.set_page_config(
     page_title="PulmoVision",
     page_icon=str(LOGO) if LOGO.exists() else "🫁",
@@ -221,6 +226,14 @@ def message_429(r) -> str:
     return "Trop de requêtes. Réessaie dans un instant."
 
 
+def nom_generique(fichier) -> str:
+    """Nom neutre avec extension cohérente avec le content-type.
+
+    Le nom fourni par le client n'est jamais transmis à l'API.
+    """
+    return f"radio.{EXT.get(fichier.type, 'png')}"
+
+
 def appeler_api(fichier):
     """Envoie l'image à POST /predict (US6).
 
@@ -231,7 +244,7 @@ def appeler_api(fichier):
         # Nom générique : le nom du fichier d'origine n'est jamais envoyé.
         r = requests.post(
             f"{API_URL}/predict",
-            files={"file": ("image", fichier.getvalue(), fichier.type)},
+            files={"file": (nom_generique(fichier), fichier.getvalue(), fichier.type)},
             timeout=API_TIMEOUT,
         )
     except requests.exceptions.ConnectionError:
@@ -286,7 +299,7 @@ def exporter_rapport(fichier, cle: str) -> None:
                 # Nom générique : le nom du fichier d'origine n'est jamais envoyé.
                 r = requests.post(
                     f"{API_URL}/report",
-                    files={"file": ("image", fichier.getvalue(), fichier.type)},
+                    files={"file": (nom_generique(fichier), fichier.getvalue(), fichier.type)},
                     timeout=60,
                 )
                 if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/pdf"):
