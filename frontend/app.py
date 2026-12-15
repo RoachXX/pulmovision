@@ -211,7 +211,7 @@ def carte_resultat(label: str, confiance: float) -> str:
     pct = round(min(max(confiance, 0.0), 1.0) * 100)
     return html(f"""
     <div class="pv-result" style="--c:{couleur}; --p:{pct}">
-      <div class="pv-ring" style="--p:{pct}"><span>{pct}%</span></div>
+      <div class="pv-ring" style="--p:{pct}"><span>{pct} %</span></div>
       <div>
         <div class="pv-badge">{badge}</div>
         <h3>{titre}</h3>
