@@ -20,6 +20,8 @@ datasets/
 *.pt
 *.safetensors
 *.h5
+*.db
+*.sqlite3
 
 # Éditeurs et système
 .vscode/
