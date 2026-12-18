@@ -12,7 +12,7 @@ import requests
 import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
-
+from page_dashboard import afficher_tableau_de_bord
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -1016,10 +1016,24 @@ def page_bientot(cle: str) -> None:
     st.markdown(f'<div class="pv-soon">{esc(BIENTOT[cle])}</div>', unsafe_allow_html=True)
 
 
+def page_dashboard() -> None:
+    st.markdown(bloc_topnav(PAGES["dashboard"][2]), unsafe_allow_html=True)
+    jeton = st.session_state.get("jeton")
+    if not jeton:
+        st.markdown(
+            '<div class="pv-soon">Connecte-toi pour consulter ton tableau de bord.</div>',
+            unsafe_allow_html=True,
+        )
+        return  # pas de st.stop() : le pied de page doit rester affiché
+    afficher_tableau_de_bord(api_get, jeton)
+
+
 if page == "analyse":
     page_analyse()
 elif page == "historique":
     page_historique()
+elif page == "dashboard":
+    page_dashboard()
 else:
     page_bientot(page)
 
