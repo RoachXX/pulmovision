@@ -16,6 +16,11 @@ from reportlab.platypus import (
 MODEL_ID = "lxyuan/vit-xray-pneumonia-classification"
 AVERTISSEMENT = "Prototype académique, ne remplace pas l'avis d'un médecin."
 LABELS = {"normal": "Normal", "pneumonia": "Pneumonie"}
+STATUTS = {
+    "pending": "En attente de relecture",
+    "validated": "Validé par un relecteur",
+    "corrected": "Corrigé par un relecteur",
+}
 COULEURS = {"normal": colors.HexColor("#2A9D8F"), "pneumonia": colors.HexColor("#D64545")}
 VERT = colors.HexColor("#1F5F6B")
 LOGO = Path(__file__).parent / "assets" / "logo.png"  # chemin fixe, jamais un nom venant du client
@@ -48,10 +53,28 @@ def _logo_flowable(max_h: float, max_w: float):
 
 def build_report(image: Image.Image, label: str, confidence: float,
                  analysis_id: str | None = None,
-                 created_at: datetime | None = None) -> tuple[bytes, str]:
-    """Renvoie (octets du PDF, identifiant de l'analyse)."""
+                 created_at: datetime | None = None,
+                 statut: str | None = None,
+                 verdict_corrige: str | None = None,
+                 date_decision: datetime | None = None) -> tuple[bytes, str]:
+    """Renvoie (octets du PDF, identifiant de l'analyse).
+
+    US18 : statut (« pending », « validated » ou « corrected »), verdict_corrige et
+    date_decision sont facultatifs. Sans statut, le rapport est identique à celui de l'US17.
+    Le résultat du modèle reste toujours affiché ; après une décision, le verdict final
+    du relecteur est ajouté.
+    """
     if label not in LABELS:
         raise ValueError("Étiquette inconnue.")
+    if statut is not None and statut not in STATUTS:
+        raise ValueError("Statut inconnu.")
+    if statut == "corrected" and verdict_corrige not in LABELS:
+        raise ValueError("Verdict corrigé manquant ou inconnu.")
+    verdict_final = None
+    if statut == "validated":
+        verdict_final = label
+    elif statut == "corrected":
+        verdict_final = verdict_corrige
     analysis_id = analysis_id or uuid4().hex[:12].upper()
     created_at = created_at or datetime.now()
     pct = round(min(max(confidence, 0.0), 1.0) * 100)  # même arrondi que l'interface
@@ -87,9 +110,20 @@ def build_report(image: Image.Image, label: str, confidence: float,
         ("Résultat", f"<b>{LABELS[label]}</b>"),
         ("Probabilité", f"{pct} %"),
     ]
+    if statut is not None:
+        lignes.append(("Statut", STATUTS[statut]))
+        if date_decision is not None and statut != "pending":
+            lignes.append(("Date de la décision", date_decision.strftime("%d/%m/%Y %H:%M")))
+        if verdict_final is not None:
+            lignes.append(("Verdict final (relecteur)", f"<b>{LABELS[verdict_final]}</b>"))
     cellules = []
     for nom, valeur in lignes:
-        style = verdict if nom == "Résultat" else normal
+        if nom == "Résultat":
+            style = verdict
+        elif nom == "Verdict final (relecteur)":
+            style = ParagraphStyle("verdict_final", parent=verdict, textColor=COULEURS[verdict_final])
+        else:
+            style = normal
         cellules.append([Paragraph(nom, normal), Paragraph(valeur, style)])
     tableau = Table(cellules, colWidths=[5 * cm, 11 * cm])
     tableau.setStyle(TableStyle([
