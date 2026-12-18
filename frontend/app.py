@@ -6,6 +6,7 @@ import re
 import time
 from html import escape as esc
 from pathlib import Path
+from datetime import datetime
 
 import requests
 import streamlit as st
@@ -46,7 +47,6 @@ PAGES = {
     "dashboard": ("Tableau de bord", ":material/dashboard:", "Tableau de bord"),
 }
 BIENTOT = {
-    "historique": "Historique : disponible au Sprint 3, avec l'enregistrement des analyses.",
     "dashboard": "Tableau de bord : disponible au Sprint 3.",
 }
 
@@ -903,6 +903,113 @@ def page_analyse() -> None:
         section_carte_chaleur(fichier, cle)
         st.markdown(bloc_avertissement(), unsafe_allow_html=True)
 
+LIBELLES_VERDICT = {"normal": "Normal", "pneumonia": "Pneumonie"}
+LIBELLES_STATUT = {"pending": "En attente", "validated": "Validée", "corrected": "Corrigée"}
+
+
+def formater_date(valeur_iso: str) -> str:
+    try:
+        return datetime.fromisoformat(valeur_iso).strftime("%d/%m/%Y %H:%M") + " UTC"
+    except (ValueError, TypeError):
+        return str(valeur_iso)
+
+
+def api_get(chemin: str, jeton: str):
+    """GET authentifié. Renvoie (données, None) ou (None, message d'erreur)."""
+    try:
+        r = requests.get(
+            f"{API_URL}{chemin}",
+            headers={"Authorization": f"Bearer {jeton}"},
+            timeout=API_TIMEOUT,
+        )
+    except requests.exceptions.ConnectionError:
+        return None, "Serveur arrêté ou injoignable : vérifie que l'API est lancée."
+    except requests.exceptions.Timeout:
+        return None, "Délai dépassé : le serveur met trop de temps à répondre. Réessaie."
+    except requests.exceptions.RequestException:
+        return None, "Erreur de communication avec le serveur. Réessaie."
+
+    if r.status_code == 200:
+        try:
+            return r.json(), None
+        except ValueError:
+            return None, "Réponse inattendue de l'API."
+    if r.status_code == 401:
+        st.session_state.pop("jeton", None)
+        return None, "Ta session a expiré. Reconnecte-toi."
+    if r.status_code == 404:
+        return None, "Analyse introuvable."
+    if r.status_code == 429:
+        return None, message_429(r)
+    return None, "Impossible de charger l'historique."
+
+
+def page_historique() -> None:
+    st.markdown(bloc_topnav(PAGES["historique"][2]), unsafe_allow_html=True)
+
+    # Contrat avec l'US11 : le jeton est stocké ici après la connexion.
+    jeton = st.session_state.get("jeton")
+    if not jeton:
+        st.markdown(
+            '<div class="pv-soon">Connecte-toi pour consulter tes analyses.</div>',
+            unsafe_allow_html=True,
+        )
+        return  # pas de st.stop() : le pied de page doit rester affiché
+
+    analyses, erreur = api_get("/analyses", jeton)
+    if erreur:
+        st.error(erreur)
+        return
+    if not analyses:
+        st.markdown(
+            '<div class="pv-soon">Aucune analyse enregistrée pour le moment.</div>',
+            unsafe_allow_html=True,
+        )
+        return
+
+    st.dataframe(
+        [
+            {
+                "N°": a["id"],
+                "Date": formater_date(a["created_at"]),
+                "Verdict": LIBELLES_VERDICT.get(a["label"], a["label"]),
+                "Probabilité": f"{round(a['confidence'] * 100)} %",
+                "Statut": LIBELLES_STATUT.get(a["status"], a["status"]),
+            }
+            for a in analyses
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+
+    choix = st.selectbox(
+        "Voir le détail d'une analyse",
+        [a["id"] for a in analyses],
+        format_func=lambda i: f"Analyse n°{i}",
+    )
+    detail, erreur = api_get(f"/analyses/{choix}", jeton)
+    if erreur:
+        st.error(erreur)
+        return
+
+    lignes = [
+        ("Date", formater_date(detail["created_at"])),
+        ("Verdict du modèle", LIBELLES_VERDICT.get(detail["label"], detail["label"])),
+        ("Probabilité", f"{round(detail['confidence'] * 100)} %"),
+        ("Statut", LIBELLES_STATUT.get(detail["status"], detail["status"])),
+    ]
+    if detail.get("corrected_label"):
+        lignes.append(
+            ("Verdict corrigé", LIBELLES_VERDICT.get(detail["corrected_label"], detail["corrected_label"]))
+        )
+    st.markdown(
+        html(
+            '<div class="pv-meta">'
+            + "".join(f"<div><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in lignes)
+            + "</div>"
+        ),
+        unsafe_allow_html=True,
+    )
 
 def page_bientot(cle: str) -> None:
     st.markdown(bloc_topnav(PAGES[cle][2]), unsafe_allow_html=True)
@@ -911,6 +1018,8 @@ def page_bientot(cle: str) -> None:
 
 if page == "analyse":
     page_analyse()
+elif page == "historique":
+    page_historique()
 else:
     page_bientot(page)
 
