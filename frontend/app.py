@@ -6,6 +6,7 @@ import re
 import time
 from html import escape as esc
 from pathlib import Path
+from datetime import datetime
 
 import requests
 import streamlit as st
@@ -46,7 +47,6 @@ PAGES = {
     "dashboard": ("Tableau de bord", ":material/dashboard:", "Tableau de bord"),
 }
 BIENTOT = {
-    "historique": "Historique : disponible au Sprint 3, avec l'enregistrement des analyses.",
     "dashboard": "Tableau de bord : disponible au Sprint 3.",
 }
 
@@ -223,8 +223,8 @@ section[data-testid="stSidebar"] .stButton > button[kind="primary"] { background
 }
 .stButton > button:hover, .stDownloadButton > button:hover { transform: translateY(-1px); color: #fff; border: none; }
 .stButton > button:disabled { background: #8FB3A5; box-shadow: none; }
-.st-key-changer_image button, .st-key-exporter_rapport button { background: #fff; color: var(--accent); border: 1px solid var(--btn); box-shadow: none; }
-.st-key-changer_image button:hover, .st-key-exporter_rapport button:hover { background: var(--mint-100); color: var(--accent); border: 1px solid var(--btn); }
+.st-key-changer_image button, .st-key-exporter_rapport button, .st-key-telecharger_carte button { background: #fff; color: var(--accent); border: 1px solid var(--btn); box-shadow: none; }
+.st-key-changer_image button:hover, .st-key-exporter_rapport button:hover, .st-key-telecharger_carte button:hover { background: var(--mint-100); color: var(--accent); border: 1px solid var(--btn); }
 
 /* ---------- Etat vide, résultat, infos ---------- */
 .pv-empty { text-align: center; padding: 2.6rem 1rem; color: var(--muted); border: 1.5px dashed var(--border); background: var(--mint-50); }
@@ -249,6 +249,19 @@ section[data-testid="stSidebar"] .stButton > button[kind="primary"] { background
 .st-key-carte_droite .pv-result { margin: .2rem 0 .4rem; }
 .st-key-carte_droite .pv-meta { margin-top: .4rem; }
 .st-key-carte_droite .stButton, .st-key-carte_droite .stDownloadButton { margin-bottom: .2rem; }
+
+/* ---------- Carte de chaleur (US9) ---------- */
+.st-key-carte_chaleur { background: #fff; border: 1px solid var(--border); padding: 1.5rem; box-shadow: 0 12px 32px -24px var(--shadow); }
+.st-key-carte_chaleur > [data-testid="stVerticalBlock"] { gap: 1.2rem; }
+.pv-hm-tag { display: inline-block; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: .25rem .65rem; margin-bottom: .6rem; }
+.pv-hm-tag.orig { color: var(--accent); background: var(--mint-100); border: 1px solid var(--mint-200); }
+.pv-hm-tag.heat { color: #fff; background: var(--danger); border: 1px solid var(--danger); }
+.pv-hm-stage { background: #0B0F0E; border: 1px solid var(--border); aspect-ratio: 1 / 1; overflow: hidden; max-width: 520px; margin: 0 auto; }
+.pv-hm-stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.pv-hm-cap { font-size: .8rem; color: var(--muted); margin-top: .5rem; text-align: center; }
+.pv-legend { max-width: 520px; margin: .2rem auto 0; }
+.pv-legend-bar { height: 12px; background: linear-gradient(90deg, #0B1F8F 0%, #00B4D8 35%, #FFE14D 65%, #D62828 100%); }
+.pv-legend-labels { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); margin-top: .35rem; }
 
 /* ---------- Pied de page ---------- */
 .pv-footer { margin: 3rem calc(-1 * var(--gut)) 0; padding: 2.6rem var(--gut) 1.3rem; background: var(--side-bg); color: var(--side-ink); border-top: 1px solid var(--side-border); }
@@ -563,6 +576,137 @@ def exporter_rapport(fichier, cle: str) -> None:
         )
 
 
+def appeler_explain(fichier):
+    """Envoie l'image à POST /explain (US9).
+
+    Renvoie (png, None) si tout va bien, sinon (None, message d'erreur).
+    """
+    try:
+        r = requests.post(
+            f"{API_URL}/explain",
+            files={"file": (nom_generique(fichier), fichier.getvalue(), fichier.type)},
+            timeout=API_TIMEOUT,
+        )
+    except requests.exceptions.ConnectionError:
+        return None, "Serveur arrêté ou injoignable : vérifie que l'API est lancée."
+    except requests.exceptions.Timeout:
+        return None, "Délai dépassé : la carte de chaleur met trop de temps. Réessaie."
+    except requests.exceptions.RequestException:
+        return None, "Erreur de communication avec le serveur. Réessaie."
+
+    if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/png"):
+        return r.content, None
+    if r.status_code in (400, 413, 415, 422):
+        return None, f"Fichier refusé : {detail_api(r, 'Fichier refusé par le serveur.')}"
+    if r.status_code == 401:
+        return None, "Session expirée : reconnecte-toi."
+    if r.status_code == 429:
+        return None, message_429(r)
+    if r.status_code == 503:
+        return None, "Service d'analyse temporairement indisponible. Réessaie plus tard."
+    return None, "Erreur interne du serveur. Réessaie plus tard."
+
+
+def original_base64(fichier) -> str:
+    """Radiographie telle que le modèle la reçoit (224 x 224), pour la comparer à la carte."""
+    image = Image.open(io.BytesIO(fichier.getvalue())).convert("RGB").resize((224, 224))
+    tampon = io.BytesIO()
+    image.save(tampon, format="PNG")
+    return base64.b64encode(tampon.getvalue()).decode()
+
+
+def bloc_vue_carte(etiquette: str, classe: str, b64: str, legende: str) -> str:
+    """Une image de la comparaison, avec son badge (« Image originale » ou « Carte de chaleur »)."""
+    return html(f"""
+    <span class="pv-hm-tag {classe}">{etiquette}</span>
+    <div class="pv-hm-stage"><img src="data:image/png;base64,{b64}" alt="{etiquette}"></div>
+    <div class="pv-hm-cap">{legende}</div>
+    """)
+
+
+def bloc_legende_carte() -> str:
+    return html("""
+    <div class="pv-legend">
+      <div class="pv-legend-bar"></div>
+      <div class="pv-legend-labels"><span>Influence faible</span><span>Influence forte</span></div>
+    </div>
+    """)
+
+
+def bloc_note_carte() -> str:
+    return html("""
+    <div class="pv-alert"><b>À lire avant d'interpréter</b>
+    La zone colorée est la région la plus influente pour la décision du modèle.
+    Ce n'est pas une localisation certaine de lésion et ce n'est pas un diagnostic.
+    Prototype académique, sans validation clinique.</div>
+    """)
+
+
+def section_carte_chaleur(fichier, cle: str) -> None:
+    """US9 : carte de chaleur à côté de l'image originale, avec légende.
+
+    La carte est calculée à la demande (bouton), puis gardée pour la session.
+    """
+    with st.container(key="carte_chaleur"):
+        st.markdown(
+            '<div class="pv-card-title"><span>3</span>Carte de chaleur</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("Zones de l'image qui ont le plus influencé la décision du modèle.")
+
+        carte = st.session_state.get("carte")
+        if not (carte and carte["cle"] == cle):
+            if st.button("Générer la carte de chaleur", key="generer_carte", type="primary", width="stretch"):
+                with st.spinner("Calcul de la carte de chaleur..."):
+                    png, erreur = appeler_explain(fichier)
+                if erreur:
+                    st.error(erreur)
+                    return
+                carte = {"cle": cle, "png": png}
+                st.session_state["carte"] = carte
+            else:
+                st.caption("La carte est calculée à la demande (quelques secondes).")
+                return
+
+        vue = (
+            st.segmented_control(
+                "Affichage",
+                ["Côte à côte", "Image originale", "Carte de chaleur"],
+                default="Côte à côte",
+                key="vue_carte",
+                label_visibility="collapsed",
+            )
+            or "Côte à côte"
+        )
+        b64_original = original_base64(fichier)
+        b64_carte = base64.b64encode(carte["png"]).decode()
+        vue_originale = bloc_vue_carte(
+            "Image originale", "orig", b64_original, "Radiographie redimensionnée (224 × 224), comme vue par le modèle."
+        )
+        vue_carte = bloc_vue_carte(
+            "Carte de chaleur", "heat", b64_carte, "Zones ayant le plus influencé la décision du modèle."
+        )
+        if vue == "Côte à côte":
+            col_a, col_b = st.columns(2, gap="large")
+            col_a.markdown(vue_originale, unsafe_allow_html=True)
+            col_b.markdown(vue_carte, unsafe_allow_html=True)
+        elif vue == "Image originale":
+            st.markdown(vue_originale, unsafe_allow_html=True)
+        else:
+            st.markdown(vue_carte, unsafe_allow_html=True)
+
+        st.markdown(bloc_legende_carte(), unsafe_allow_html=True)
+        st.markdown(bloc_note_carte(), unsafe_allow_html=True)
+        st.download_button(
+            "Télécharger la carte (PNG)",
+            data=carte["png"],
+            file_name="carte_de_chaleur.png",
+            mime="image/png",
+            key="telecharger_carte",
+            width="stretch",
+        )
+
+
 def ouvrir_selecteur_fichiers() -> None:
     """Clique sur le champ de fichier de Streamlit pour ouvrir la fenêtre de choix.
 
@@ -593,6 +737,7 @@ def retirer_image(ouvrir_dialogue: bool = False) -> None:
     st.session_state["ouvrir_dialogue"] = ouvrir_dialogue
     st.session_state.pop("analyse", None)
     st.session_state.pop("rapport", None)
+    st.session_state.pop("carte", None)
     st.rerun()
 
 
@@ -709,6 +854,7 @@ def page_analyse() -> None:
                     # Un nouvel essai efface l'ancien résultat, pour ne jamais l'afficher à côté d'une erreur.
                     st.session_state.pop("analyse", None)
                     st.session_state.pop("rapport", None)
+                    st.session_state.pop("carte", None)
                     debut = time.time()
                     zone_image.markdown(bloc_scan(b64, True), unsafe_allow_html=True)
                     with st.spinner("Analyse en cours..."):
@@ -754,8 +900,116 @@ def page_analyse() -> None:
 
     # L'avertissement n'apparaît qu'après une analyse, en bas de page, avant le pied de page.
     if resultat_affiche:
+        section_carte_chaleur(fichier, cle)
         st.markdown(bloc_avertissement(), unsafe_allow_html=True)
 
+LIBELLES_VERDICT = {"normal": "Normal", "pneumonia": "Pneumonie"}
+LIBELLES_STATUT = {"pending": "En attente", "validated": "Validée", "corrected": "Corrigée"}
+
+
+def formater_date(valeur_iso: str) -> str:
+    try:
+        return datetime.fromisoformat(valeur_iso).strftime("%d/%m/%Y %H:%M") + " UTC"
+    except (ValueError, TypeError):
+        return str(valeur_iso)
+
+
+def api_get(chemin: str, jeton: str):
+    """GET authentifié. Renvoie (données, None) ou (None, message d'erreur)."""
+    try:
+        r = requests.get(
+            f"{API_URL}{chemin}",
+            headers={"Authorization": f"Bearer {jeton}"},
+            timeout=API_TIMEOUT,
+        )
+    except requests.exceptions.ConnectionError:
+        return None, "Serveur arrêté ou injoignable : vérifie que l'API est lancée."
+    except requests.exceptions.Timeout:
+        return None, "Délai dépassé : le serveur met trop de temps à répondre. Réessaie."
+    except requests.exceptions.RequestException:
+        return None, "Erreur de communication avec le serveur. Réessaie."
+
+    if r.status_code == 200:
+        try:
+            return r.json(), None
+        except ValueError:
+            return None, "Réponse inattendue de l'API."
+    if r.status_code == 401:
+        st.session_state.pop("jeton", None)
+        return None, "Ta session a expiré. Reconnecte-toi."
+    if r.status_code == 404:
+        return None, "Analyse introuvable."
+    if r.status_code == 429:
+        return None, message_429(r)
+    return None, "Impossible de charger l'historique."
+
+
+def page_historique() -> None:
+    st.markdown(bloc_topnav(PAGES["historique"][2]), unsafe_allow_html=True)
+
+    # Contrat avec l'US11 : le jeton est stocké ici après la connexion.
+    jeton = st.session_state.get("jeton")
+    if not jeton:
+        st.markdown(
+            '<div class="pv-soon">Connecte-toi pour consulter tes analyses.</div>',
+            unsafe_allow_html=True,
+        )
+        return  # pas de st.stop() : le pied de page doit rester affiché
+
+    analyses, erreur = api_get("/analyses", jeton)
+    if erreur:
+        st.error(erreur)
+        return
+    if not analyses:
+        st.markdown(
+            '<div class="pv-soon">Aucune analyse enregistrée pour le moment.</div>',
+            unsafe_allow_html=True,
+        )
+        return
+
+    st.dataframe(
+        [
+            {
+                "N°": a["id"],
+                "Date": formater_date(a["created_at"]),
+                "Verdict": LIBELLES_VERDICT.get(a["label"], a["label"]),
+                "Probabilité": f"{round(a['confidence'] * 100)} %",
+                "Statut": LIBELLES_STATUT.get(a["status"], a["status"]),
+            }
+            for a in analyses
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+
+    choix = st.selectbox(
+        "Voir le détail d'une analyse",
+        [a["id"] for a in analyses],
+        format_func=lambda i: f"Analyse n°{i}",
+    )
+    detail, erreur = api_get(f"/analyses/{choix}", jeton)
+    if erreur:
+        st.error(erreur)
+        return
+
+    lignes = [
+        ("Date", formater_date(detail["created_at"])),
+        ("Verdict du modèle", LIBELLES_VERDICT.get(detail["label"], detail["label"])),
+        ("Probabilité", f"{round(detail['confidence'] * 100)} %"),
+        ("Statut", LIBELLES_STATUT.get(detail["status"], detail["status"])),
+    ]
+    if detail.get("corrected_label"):
+        lignes.append(
+            ("Verdict corrigé", LIBELLES_VERDICT.get(detail["corrected_label"], detail["corrected_label"]))
+        )
+    st.markdown(
+        html(
+            '<div class="pv-meta">'
+            + "".join(f"<div><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in lignes)
+            + "</div>"
+        ),
+        unsafe_allow_html=True,
+    )
 
 def page_bientot(cle: str) -> None:
     st.markdown(bloc_topnav(PAGES[cle][2]), unsafe_allow_html=True)
@@ -764,6 +1018,8 @@ def page_bientot(cle: str) -> None:
 
 if page == "analyse":
     page_analyse()
+elif page == "historique":
+    page_historique()
 else:
     page_bientot(page)
 
