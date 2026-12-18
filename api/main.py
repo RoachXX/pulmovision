@@ -6,6 +6,7 @@ dans le dossier routers/, ce qui évite que plusieurs personnes modifient le mê
     routers/health.py   commun
     routers/predict.py  US6  (analyse de bout en bout)
     routers/report.py   US17 (rapport PDF)
+    routers/review.py   US18 (valider ou corriger le verdict)
 
 Lancement (depuis le dossier api/) :
     uvicorn main:app --reload --port 8000
@@ -19,7 +20,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import model_service
-from routers import health, predict, report
+from routers import health, predict, report, review
 from security import RateLimitMiddleware, SecurityHeadersMiddleware
 
 logger = logging.getLogger("pulmovision")
@@ -54,5 +55,6 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(predict.router)
 app.include_router(report.router)
+app.include_router(review.router)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
