@@ -48,8 +48,14 @@ def _logo_flowable(max_h: float, max_w: float):
 
 def build_report(image: Image.Image, label: str, confidence: float,
                  analysis_id: str | None = None,
-                 created_at: datetime | None = None) -> tuple[bytes, str]:
-    """Renvoie (octets du PDF, identifiant de l'analyse)."""
+                 created_at: datetime | None = None,
+                 carte: Image.Image | None = None,
+                 carte_indisponible: bool = False) -> tuple[bytes, str]:
+    """Renvoie (octets du PDF, identifiant de l'analyse).
+
+    carte : carte de chaleur superposée à la radiographie (US9), affichée à côté de l'image
+    originale. carte_indisponible : signale dans le rapport que la carte n'a pas pu être calculée.
+    """
     if label not in LABELS:
         raise ValueError("Étiquette inconnue.")
     analysis_id = analysis_id or uuid4().hex[:12].upper()
@@ -100,6 +106,36 @@ def build_report(image: Image.Image, label: str, confidence: float,
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
 
+    if carte is not None:
+        legende = ParagraphStyle("legende", parent=normal, fontSize=9, leading=12,
+                                 alignment=1, textColor=colors.HexColor("#5B7A70"))
+        original_carre = image.convert("RGB").resize((448, 448))  # même cadrage que la carte
+        images = Table(
+            [[_image_flowable(original_carre, 7.6 * cm, 7.6 * cm),
+              _image_flowable(carte, 7.6 * cm, 7.6 * cm)],
+             [Paragraph("<b>Image originale</b><br/>(224 × 224, comme vue par le modèle)", legende),
+              Paragraph("<b>Carte de chaleur</b><br/>(zones les plus influentes pour le modèle)",
+                        legende)]],
+            colWidths=[8 * cm, 8 * cm],
+        )
+        images.setStyle(TableStyle([
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 1), (-1, 1), 4),
+        ]))
+        note_carte = Paragraph(
+            "<b>Carte de chaleur.</b> La zone colorée, du bleu (influence faible) au rouge "
+            "(influence forte), est la région la plus influente pour la décision du modèle. "
+            "Ce n'est pas une localisation certaine de lésion ni un diagnostic.",
+            alerte,
+        )
+        corps_images = [images, Spacer(1, 0.5 * cm), note_carte]
+    else:
+        corps_images = [_image_flowable(image, 16 * cm, 10 * cm)]
+        if carte_indisponible:
+            corps_images += [Spacer(1, 0.3 * cm),
+                             Paragraph("Carte de chaleur non disponible pour cette analyse.", normal)]
+
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=A4, leftMargin=2.5 * cm, rightMargin=2.5 * cm,
@@ -112,7 +148,7 @@ def build_report(image: Image.Image, label: str, confidence: float,
         Spacer(1, 0.6 * cm),
         tableau,
         Spacer(1, 0.6 * cm),
-        _image_flowable(image, 16 * cm, 10 * cm),
+        *corps_images,
         Spacer(1, 0.6 * cm),
         Paragraph(f"<b>Avertissement.</b> {AVERTISSEMENT}", alerte),
     ])
