@@ -38,3 +38,18 @@ def analyser(data: bytes) -> dict:
     Lève ModeleIndisponible si le modèle n'a pas pu être chargé.
     """
     return charger()(data)
+
+
+def expliquer(data: bytes) -> bytes:
+    """Carte de chaleur superposée à la radiographie (PNG 224x224).
+    Lève ValueError si l'image est refusée, ModeleIndisponible si le modèle manque."""
+    charger()  # lève ModeleIndisponible si le modèle ne peut pas être chargé
+    from io import BytesIO
+
+    import inference
+
+    carte = inference.gradcam_vit(data)
+    image = inference.overlay_heatmap(data, carte)
+    tampon = BytesIO()
+    image.save(tampon, format="PNG")
+    return tampon.getvalue()

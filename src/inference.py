@@ -1,4 +1,5 @@
 """Inférence PulmoVision : image -> classe + probabilité, et carte de chaleur (US9)."""
+import threading
 from io import BytesIO
 
 import numpy as np
@@ -103,29 +104,35 @@ def overlay_heatmap(image, mask, alpha=0.45):
 
 
 def gradcam_vit(image, classe=None, index_couche=-8):
-    """Grad-CAM adapté au ViT : carte n x n (0..1) de la classe prédite (ou 'classe').
-    index_couche : -1 = dernier bloc ; une valeur plus petite (-4, -8) = couche intermédiaire.
-    Zone la plus influente pour le modèle, pas une localisation certaine de lésion."""
-    pixel_values = preprocess(image)
-    pixel_values = pixel_values.clone().requires_grad_(True)
+    """Grad-CAM adapté au ViT : carte n x n (valeurs 0..1) de la classe prédite (ou 'classe').
+    index_couche : -8 retenu après comparaison sur 40 radios (part de la carte sur la
+    bordure : 0,46 contre 0,63 pour l'attention rollout). -1 = dernier bloc.
+    Zone la plus influente pour le modèle, pas une localisation certaine de lésion.
+    Sûr avec des requêtes simultanées : le hook ne réagit qu'au thread appelant."""
+    pixel_values = preprocess(image).clone().requires_grad_(True)
     store = {}
+    owner = threading.get_ident()
     # Couche "layernorm_before" choisie, quelle que soit la structure interne de transformers.
     couche = [m for n, m in _model.named_modules() if n.endswith("layernorm_before")][index_couche]
 
     def hook(module, entree, sortie):
-        sortie.retain_grad()
-        store["act"] = sortie
+        # Ignore les passages d'autres threads (ex. /predict en parallèle) ou sans gradient.
+        if threading.get_ident() == owner and sortie.requires_grad:
+            store["act"] = sortie
 
     h = couche.register_forward_hook(hook)
     try:
-        _model.zero_grad()
-        logits = _model(pixel_values=pixel_values).logits
-        idx = int(logits.argmax()) if classe is None else int(classe)
-        logits[0, idx].backward()
+        with torch.enable_grad():
+            logits = _model(pixel_values=pixel_values).logits
+            idx = int(logits.argmax()) if classe is None else int(classe)
+            act = store["act"]
+            # Gradient du score de la classe par rapport à la couche seulement :
+            # aucun gradient n'est accumulé dans les poids du modèle.
+            grad = torch.autograd.grad(logits[0, idx], act)[0]
     finally:
         h.remove()
-    act = store["act"][0, 1:].detach()              # jetons-images (sans CLS)
-    grad = store["act"].grad[0, 1:].detach()
+    act = act[0, 1:].detach()                       # jetons-images (sans CLS)
+    grad = grad[0, 1:]
     poids = grad.mean(dim=0)                        # importance de chaque canal
     cam = torch.relu((act * poids).sum(dim=1))
     n = int(round(cam.numel() ** 0.5))              # 14
