@@ -15,6 +15,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from current_user import get_current_user
 from review_service import (
     AnalyseIntrouvable,
     DecisionInvalide,
@@ -23,16 +24,6 @@ from review_service import (
 )
 
 router = APIRouter(tags=["relecture"])
-
-
-def utilisateur_courant() -> int:
-    """PROVISOIRE (jusqu'à T11.2) : renvoie l'identifiant de l'utilisateur connecté.
-
-    Tant que l'authentification n'est pas fusionnée, cette dépendance refuse tout (401).
-    Après la fusion de T11.2, remplacer par la dépendance d'Imane :
-        from auth import utilisateur_courant
-    """
-    raise HTTPException(status_code=401, detail="Authentification requise.")
 
 
 class Decision(BaseModel):
@@ -47,8 +38,9 @@ CHAMPS_PUBLICS = ("id", "created_at", "label", "confidence", "status", "correcte
 def relire_analyse(
     analyse_id: int,
     corps: Decision,
-    user_id: int = Depends(utilisateur_courant),
+    utilisateur: dict = Depends(get_current_user),
 ):
+    user_id = utilisateur["id"]
     try:
         if corps.decision == "validate":
             if corps.corrected_label is not None:

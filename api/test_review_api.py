@@ -1,8 +1,8 @@
 """Tests HTTP de PATCH /analyses/{id}/review (US18, T18.4).
 
-L'authentification (US11) n'est pas encore fusionnée : on remplace la dépendance
-« utilisateur_courant » par un utilisateur de test. Après la fusion de T11.2, remplacer
-cette surcharge par un vrai jeton (voir api/conftest.py d'Imane).
+La dépendance « get_current_user » (current_user.py) est remplacée par un utilisateur de
+test. Quand l'authentification d'Imane (T11.2) sera fusionnée, on pourra utiliser un vrai
+jeton (voir api/conftest.py).
 
 Lancement depuis le dossier api/ :
     pytest -v test_review_api.py
@@ -12,6 +12,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from current_user import get_current_user
 from db import connexion, maintenant
 from routers import review
 
@@ -27,7 +28,7 @@ def nettoyer_surcharges():
 
 
 def connecte_comme(user_id):
-    app.dependency_overrides[review.utilisateur_courant] = lambda: user_id
+    app.dependency_overrides[get_current_user] = lambda: {"id": user_id, "email": "test@example.com"}
 
 
 def creer_analyse(user_id, label="pneumonia", confidence=0.9):
