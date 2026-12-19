@@ -29,7 +29,7 @@ def afficher_tableau_de_bord(api_get, jeton: str) -> None:
 
     col1, col2, col3 = st.columns(3)
     col1.metric("Analyses", stats["total"])
-    col2.metric("Pneumonies détectées", stats["pneumonies"])
+    col2.metric("Pneumonies (verdict final)", stats["pneumonies"])
     col3.metric("Verdicts validés", f"{round(stats['part_validee'] * 100)} %")
 
     gauche, droite = st.columns(2, gap="large")

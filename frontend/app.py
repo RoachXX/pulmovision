@@ -46,9 +46,7 @@ PAGES = {
     "historique": ("Historique", ":material/history:", "Historique"),
     "dashboard": ("Tableau de bord", ":material/dashboard:", "Tableau de bord"),
 }
-BIENTOT = {
-    "dashboard": "Tableau de bord : disponible au Sprint 3.",
-}
+BIENTOT: dict[str, str] = {}
 
 st.set_page_config(
     page_title="PulmoVision",
@@ -941,7 +939,7 @@ def api_get(chemin: str, jeton: str):
         return None, "Analyse introuvable."
     if r.status_code == 429:
         return None, message_429(r)
-    return None, "Impossible de charger l'historique."
+    return None, "Impossible de charger les données."
 
 
 def page_historique() -> None:
