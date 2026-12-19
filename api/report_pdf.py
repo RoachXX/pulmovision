@@ -113,7 +113,7 @@ def build_report(image: Image.Image, label: str, confidence: float,
         images = Table(
             [[_image_flowable(original_carre, 7.6 * cm, 7.6 * cm),
               _image_flowable(carte, 7.6 * cm, 7.6 * cm)],
-             [Paragraph("<b>Image originale</b><br/>(224 × 224, comme vue par le modèle)", legende),
+             [Paragraph("<b>Image originale</b><br/>(recadrée en carré, comme vue par le modèle)", legende),
               Paragraph("<b>Carte de chaleur</b><br/>(zones les plus influentes pour le modèle)",
                         legende)]],
             colWidths=[8 * cm, 8 * cm],

@@ -37,7 +37,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 # ------------------------------------------------------------- limitation des requêtes
-RATE_LIMITED_PATHS = {"/predict", "/report"}
+RATE_LIMITED_PATHS = {"/predict", "/report", "/explain"}
 DEFAULT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX", "20"))
 DEFAULT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW", "60"))
 
