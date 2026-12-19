@@ -6,7 +6,7 @@ Limites connues (acceptables pour un prototype) :
 - le compteur est en mémoire et propre à un processus ;
 - la limite est appliquée par adresse IP du client. L'interface Streamlit appelle l'API
   depuis son propre serveur : tous les utilisateurs partagent donc la même adresse et le
-  même compteur. Une limite par utilisateur sera possible avec l'authentification (US11).
+  même compteur (y compris pour /auth/login). Une limite par utilisateur reste possible.
 """
 
 import os
@@ -37,16 +37,16 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 # ------------------------------------------------------------- limitation des requêtes
-RATE_LIMITED_PATHS = {"/predict", "/report"}
+RATE_LIMITED_PATHS = {"/predict", "/report", "/auth/login"}
 DEFAULT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX", "20"))
 DEFAULT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW", "60"))
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Limite le nombre de POST sur /predict et /report par client et par fenêtre de temps.
+    """Limite le nombre de POST sur /predict, /report et /auth/login par client et par fenêtre.
 
     Au-delà de la limite : erreur 429 avec l'en-tête Retry-After (secondes à attendre).
-    Les deux endpoints partagent le même compteur, car /report relance une analyse.
+    /predict, /report et /auth/login partagent le même compteur par adresse IP.
     """
 
     def __init__(self, app, max_requests=DEFAULT_MAX_REQUESTS, window_seconds=DEFAULT_WINDOW_SECONDS):

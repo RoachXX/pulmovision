@@ -10,11 +10,12 @@ L'authentification (US11) s'ajoutera ici avec une seule dépendance sur la route
 
 import logging
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 import model_service
+from current_user import get_current_user
 from file_validator import validate_file
 
 router = APIRouter(tags=["explicabilité"])
@@ -22,7 +23,10 @@ logger = logging.getLogger("pulmovision")
 
 
 @router.post("/explain")
-async def explain(file: UploadFile = File(...)):
+async def explain(
+    file: UploadFile = File(...),
+    utilisateur: dict = Depends(get_current_user),
+):
     # Même validation que /predict et /report (US8) : lève 400 ou 413 si invalide.
     data = await validate_file(file)
     try:

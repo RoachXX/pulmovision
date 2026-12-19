@@ -116,13 +116,14 @@ def test_predict_enregistre_l_analyse_de_l_utilisateur_connecte(
     assert enregistree["status"] == "pending"
 
 
-def test_predict_sans_utilisateur_n_enregistre_rien(creer_utilisateur, monkeypatch):
-    # À supprimer quand l'authentification (US11) rendra /predict obligatoirement protégé.
+def test_predict_sans_utilisateur_est_refuse(creer_utilisateur, monkeypatch):
+    # US11 : /predict est désormais protégé ; sans jeton, aucune analyse n'est créée.
     _analyse_simulee(monkeypatch)
     user_id = creer_utilisateur()
+    app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides.pop(get_current_user_optional, None)
 
     reponse = client.post("/predict", files={"file": ("image.png", _png(), "image/png")})
 
-    assert reponse.status_code == 200
-    assert set(reponse.json()) == {"label", "confidence"}
+    assert reponse.status_code == 401
     assert analyses_repo.lister(user_id) == []

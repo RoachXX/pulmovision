@@ -1,0 +1,81 @@
+"""Client API Streamlit centralisé (US11).
+
+Ajoute l'en-tête Bearer du jeton stocké dans st.session_state["jeton"]. Sur une 401,
+le jeton est effacé, l'utilisateur est renvoyé vers la connexion avec un message clair.
+"""
+
+import os
+
+import requests
+import streamlit as st
+
+API_URL = os.getenv("API_URL", "http://localhost:8000")
+API_TIMEOUT = float(os.getenv("API_TIMEOUT", "30"))
+
+_SESSION_EXPIREE = "Session expirée : reconnecte-toi."
+
+
+def _jeton() -> str:
+    return st.session_state.get("jeton", "")
+
+
+def _en_tetes() -> dict:
+    jeton = _jeton()
+    return {"Authorization": f"Bearer {jeton}"} if jeton else {}
+
+
+def _traiter_401(reponse) -> str:
+    st.session_state.pop("jeton", None)
+    st.session_state.pop("utilisateur_email", None)
+    st.session_state["page"] = "auth"
+    st.session_state["message"] = _SESSION_EXPIREE
+    st.session_state["auth_mode"] = "connexion"
+    st.rerun()
+    return _SESSION_EXPIREE
+
+
+def get(chemin: str, timeout: float | None = None):
+    """GET authentifié. Renvoie la réponse ou un message d'erreur (str)."""
+    try:
+        reponse = requests.get(
+            f"{API_URL}{chemin}",
+            headers=_en_tetes(),
+            timeout=timeout or API_TIMEOUT,
+        )
+    except requests.exceptions.ConnectionError:
+        return "Serveur arrêté ou injoignable : vérifie que l'API est lancée."
+    except requests.exceptions.Timeout:
+        return "Délai dépassé : le serveur met trop de temps à répondre. Réessaie."
+    except requests.exceptions.RequestException:
+        return "Erreur de communication avec le serveur. Réessaie."
+    if reponse.status_code == 401:
+        return _traiter_401(reponse)
+    return reponse
+
+
+def post_fichier(chemin: str, nom_fichier: str, octets: bytes, type_mime: str, timeout: float):
+    """POST multipart authentifié (image). Renvoie la réponse ou un message d'erreur (str)."""
+    try:
+        reponse = requests.post(
+            f"{API_URL}{chemin}",
+            files={"file": (nom_fichier, octets, type_mime)},
+            headers=_en_tetes(),
+            timeout=timeout,
+        )
+    except requests.exceptions.ConnectionError:
+        return "Serveur arrêté ou injoignable : vérifie que l'API est lancée."
+    except requests.exceptions.Timeout:
+        return "Délai dépassé : le serveur met trop de temps à répondre. Réessaie."
+    except requests.exceptions.RequestException:
+        return "Erreur de communication avec le serveur. Réessaie."
+    if reponse.status_code == 401:
+        return _traiter_401(reponse)
+    return reponse
+
+
+def post_json_public(chemin: str, donnees: dict):
+    """POST /auth/* : public, jamais de jeton envoyé."""
+    try:
+        return requests.post(f"{API_URL}{chemin}", json=donnees, timeout=API_TIMEOUT)
+    except requests.exceptions.RequestException:
+        return None

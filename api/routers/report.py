@@ -2,12 +2,13 @@
 import logging
 from io import BytesIO
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from PIL import Image
 
 import model_service
+from current_user import get_current_user
 from file_validator import validate_file
 from report_pdf import build_report
 
@@ -16,7 +17,10 @@ logger = logging.getLogger("pulmovision")
 
 
 @router.post("/report")
-async def report(file: UploadFile = File(...)):
+async def report(
+    file: UploadFile = File(...),
+    utilisateur: dict = Depends(get_current_user),
+):
     # Même validation que /predict (US8) : lève HTTPException 400 ou 413 si invalide.
     data = await validate_file(file)
     image = Image.open(BytesIO(data)).convert("RGB")

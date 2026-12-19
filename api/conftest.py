@@ -8,6 +8,22 @@ import pytest
 # afin que l'application réelle ne renvoie pas d'erreur 429 pendant la suite de tests.
 # Les tests de l'US12 fixent leur propre limite et ne sont pas concernés.
 os.environ.setdefault("RATE_LIMIT_MAX", "1000")
+# L'US11 lit JWT_SECRET à l'émission/validation des jetons : valeur de test, jamais en dépôt.
+os.environ.setdefault("JWT_SECRET", "secret-de-test-us11")
+
+
+@pytest.fixture(autouse=True)
+def utilisateur_connecte_par_defaut():
+    """Les tests des autres US restent connectés ; les tests US11 retirent la surcharge."""
+    from current_user import get_current_user, get_current_user_optional
+    from main import app
+
+    utilisateur = {"id": 1, "email": "test@example.com"}
+    app.dependency_overrides[get_current_user] = lambda: utilisateur
+    app.dependency_overrides[get_current_user_optional] = lambda: utilisateur
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides.pop(get_current_user_optional, None)
 
 
 @pytest.fixture(autouse=True)

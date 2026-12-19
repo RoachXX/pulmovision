@@ -6,14 +6,29 @@ from fastapi import HTTPException, Request
 
 
 def _utilisateur_depuis_la_requete(request: Request) -> Optional[dict]:
-    """À REMPLACER par l'US11 (Imane, T11.2).
+    """Lit le JWT Bearer, vérifie la signature/expiration et l'existence de l'utilisateur."""
+    from auth_tokens import decoder_jeton
+    from db import connexion
 
-    À faire : lire l'en-tête « Authorization: Bearer <jeton> », vérifier le JWT (signature,
-    expiration), vérifier que l'utilisateur existe dans la table users, puis renvoyer
-    {"id": <int>, "email": <str>}. Renvoyer None si aucun jeton n'est fourni.
-    En attendant, personne n'est identifié.
-    """
-    return None
+    autorisation = request.headers.get("Authorization", "")
+    if not autorisation.startswith("Bearer "):
+        return None
+    jeton = autorisation[7:].strip()
+    if not jeton:
+        return None
+
+    utilisateur = decoder_jeton(jeton)
+    with connexion() as conn:
+        ligne = conn.execute(
+            "SELECT id, email FROM users WHERE id = ?", (utilisateur["id"],)
+        ).fetchone()
+    if ligne is None or ligne["email"] != utilisateur["email"]:
+        raise HTTPException(
+            status_code=401,
+            detail="Jeton invalide ou expiré.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return {"id": ligne["id"], "email": ligne["email"]}
 
 
 def get_current_user_optional(request: Request) -> Optional[dict]:
