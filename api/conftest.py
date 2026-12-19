@@ -2,7 +2,31 @@
 
 import os
 
+import pytest
+
 # La limite de requêtes (US12) est lue à l'import de security.py. On la relève pour les tests,
 # afin que l'application réelle ne renvoie pas d'erreur 429 pendant la suite de tests.
 # Les tests de l'US12 fixent leur propre limite et ne sont pas concernés.
 os.environ.setdefault("RATE_LIMIT_MAX", "1000")
+
+
+@pytest.fixture(autouse=True)
+def base_temporaire(tmp_path, monkeypatch):
+    """Chaque test travaille sur sa propre base SQLite, jamais sur celle de développement."""
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
+
+
+@pytest.fixture
+def creer_utilisateur():
+    """Insère un utilisateur de test et renvoie son identifiant (utile aux tests de toutes les stories)."""
+    from db import connexion, maintenant
+
+    def _creer(email="test@example.com"):
+        with connexion() as conn:
+            curseur = conn.execute(
+                "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
+                (email, "hash-de-test", maintenant()),
+            )
+            return curseur.lastrowid
+
+    return _creer

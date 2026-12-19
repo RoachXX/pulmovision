@@ -2,18 +2,21 @@
 
 Contrat de réponse (inchangé depuis le Sprint 1) :
     {"label": "pneumonia" | "normal", "confidence": 0.94}
+Si l'utilisateur est connecté (US11), la réponse contient en plus "analysis_id" : l'analyse est
+alors enregistrée dans son historique (US13).
 
 Erreurs :
     400 image refusée, 413 fichier trop volumineux, 503 modèle indisponible, 500 erreur interne.
 """
 
 import logging
+from typing import Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
+import analyses_repo
 import model_service
-from file_validator import validate_file
 
 router = APIRouter(tags=["analyse"])
 logger = logging.getLogger("pulmovision")
@@ -21,10 +24,15 @@ logger = logging.getLogger("pulmovision")
 
 @router.post("/predict")
 async def predict(file: UploadFile = File(...)):
-    data = await validate_file(file)
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Format non supporté : utilisez une image PNG, JPG ou JPEG.",
+        )
+    data = await file.read()
     try:
         # Le calcul est lourd : on le lance dans un thread pour ne pas bloquer l'API.
-        return await run_in_threadpool(model_service.analyser, data)
+        resultat = await run_in_threadpool(model_service.analyser, data)
     except ValueError:
         raise HTTPException(
             status_code=400,
@@ -42,3 +50,15 @@ async def predict(file: UploadFile = File(...)):
             status_code=500,
             detail="Erreur interne. Réessayez plus tard.",
         )
+
+    # Enregistrement de l'analyse (US13) : volontairement HORS du try ci-dessus, pour qu'une
+    # erreur de base de données ne soit pas transformée en « erreur interne » d'analyse.
+    if utilisateur is not None:
+        try:
+            analysis_id = await run_in_threadpool(
+                analyses_repo.creer, utilisateur["id"], resultat["label"], resultat["confidence"]
+            )
+            resultat = {**resultat, "analysis_id": analysis_id}
+        except Exception:
+            logger.exception("Enregistrement de l'analyse impossible")
+    return resultat

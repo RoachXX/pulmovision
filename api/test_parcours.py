@@ -44,7 +44,7 @@ def modele_charge():
 def _envoyer(nom: str):
     donnees = (DOSSIER / nom).read_bytes()
     debut = time.perf_counter()
-    reponse = client.post("/predict", files={"file": ("image", donnees, "image/png")})
+    reponse = client.post("/predict", files={"file": (nom, donnees, "image/png")})
     return reponse, time.perf_counter() - debut
 
 

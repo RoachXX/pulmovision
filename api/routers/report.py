@@ -1,4 +1,5 @@
-"""Routeur US17 : rapport d'analyse (PDF)."""
+"""Routeur US17 : rapport d'analyse (PDF), avec la carte de chaleur de l'US9."""
+import logging
 from io import BytesIO
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -7,24 +8,18 @@ from fastapi.responses import Response
 from PIL import Image
 
 import model_service
+from file_validator import validate_file
 from report_pdf import build_report
 
 router = APIRouter(tags=["rapport"])
-
-
-# --- TODO T8.2 (US8) : TEMPORAIRE, à remplacer par la fonction de validation
-# --- partagée d'Imane dès qu'elle est fusionnée.
-def _valider_et_ouvrir(data: bytes) -> Image.Image:
-    try:
-        return Image.open(BytesIO(data)).convert("RGB")
-    except Exception:
-        raise HTTPException(status_code=400, detail="Fichier invalide ou corrompu.")
+logger = logging.getLogger("pulmovision")
 
 
 @router.post("/report")
 async def report(file: UploadFile = File(...)):
-    data = await file.read()
-    image = _valider_et_ouvrir(data)
+    # Même validation que /predict (US8) : lève HTTPException 400 ou 413 si invalide.
+    data = await validate_file(file)
+    image = Image.open(BytesIO(data)).convert("RGB")
     try:
         # Même analyse que /predict, dans un thread car le calcul est lourd.
         resultat = await run_in_threadpool(model_service.analyser, data)
@@ -33,7 +28,23 @@ async def report(file: UploadFile = File(...)):
             status_code=400,
             detail="Image refusée : fichier invalide ou corrompu.",
         )
-    pdf, analysis_id = build_report(image, resultat["label"], resultat["confidence"])
+
+    # US9 : carte de chaleur ajoutée au rapport. Si son calcul échoue, le rapport est
+    # quand même produit, avec la mention « carte non disponible ».
+    carte = None
+    try:
+        png = await run_in_threadpool(model_service.expliquer, data)
+        carte = Image.open(BytesIO(png)).convert("RGB")
+    except Exception:
+        logger.exception("Carte de chaleur indisponible pour le rapport")
+
+    pdf, analysis_id = build_report(
+        image,
+        resultat["label"],
+        resultat["confidence"],
+        carte=carte,
+        carte_indisponible=carte is None,
+    )
     return Response(
         content=pdf,
         media_type="application/pdf",
