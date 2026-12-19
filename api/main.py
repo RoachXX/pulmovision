@@ -19,9 +19,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import model_service
-from routers import analyses, health, predict, report
+from routers import analyses, explain, health, predict, report
 from security import RateLimitMiddleware, SecurityHeadersMiddleware
-from routers import health, predict, report, explain
 logger = logging.getLogger("pulmovision")
 
 
