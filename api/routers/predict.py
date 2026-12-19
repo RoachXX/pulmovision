@@ -17,19 +17,20 @@ from fastapi.concurrency import run_in_threadpool
 
 import analyses_repo
 import model_service
+from current_user import get_current_user_optional
+from file_validator import validate_file
 
 router = APIRouter(tags=["analyse"])
 logger = logging.getLogger("pulmovision")
 
 
 @router.post("/predict")
-async def predict(file: UploadFile = File(...)):
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail="Format non supporté : utilisez une image PNG, JPG ou JPEG.",
-        )
-    data = await file.read()
+async def predict(
+    file: UploadFile = File(...),
+    utilisateur: Optional[dict] = Depends(get_current_user_optional),
+):
+    # Validation partagée (US8) : extension, type MIME, taille, contenu réel de l'image.
+    data = await validate_file(file)
     try:
         # Le calcul est lourd : on le lance dans un thread pour ne pas bloquer l'API.
         resultat = await run_in_threadpool(model_service.analyser, data)
