@@ -26,6 +26,8 @@ from ui_commun import (
     logo_uri,
 )
 
+from page_parametres import afficher_avis_envoi, afficher_parametres, entetes_gemini
+from page_dashboard import afficher_tableau_de_bord
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -52,9 +54,7 @@ PAGES = {
     "historique": ("Historique", ":material/history:", "Historique"),
     "dashboard": ("Tableau de bord", ":material/dashboard:", "Tableau de bord"),
 }
-BIENTOT = {
-    "dashboard": "Tableau de bord : disponible au Sprint 3.",
-}
+BIENTOT: dict[str, str] = {}
 
 st.set_page_config(
     page_title="PulmoVision",
@@ -144,6 +144,7 @@ if st.query_params.get("logout"):
     st.session_state.pop("utilisateur_email", None)
     st.session_state["page"] = "accueil"
     st.session_state["message"] = "Tu es déconnecté. À bientôt !"
+    st.session_state.pop("gemini_cle", None)
     st.query_params.clear()
 
 connecte = bool(st.session_state.get("jeton"))
@@ -181,6 +182,7 @@ with st.sidebar:
             st.session_state["page"] = cle
             st.session_state.pop("message", None)
             st.rerun()
+    afficher_parametres()
     st.markdown(bloc_profil(), unsafe_allow_html=True)
 
 
@@ -283,6 +285,7 @@ def carte_resultat(label: str, confiance: float) -> str:
 
 def exporter_rapport(fichier, cle: str) -> None:
     """US17 : bouton « Exporter le rapport », placé sous le résultat."""
+    afficher_avis_envoi()
     if st.button("Exporter le rapport", key="exporter_rapport", width="stretch"):
         with st.spinner("Génération du rapport..."):
             try:
@@ -293,6 +296,11 @@ def exporter_rapport(fichier, cle: str) -> None:
                     fichier.getvalue(),
                     fichier.type,
                     60,
+                r = requests.post(
+                    f"{API_URL}/report",
+                    files={"file": (nom_generique(fichier), fichier.getvalue(), fichier.type)},
+                    headers=entetes_gemini(),
+                    timeout=120,
                 )
                 if isinstance(r, str):
                     st.error(r)
@@ -683,7 +691,7 @@ def api_get(chemin: str, jeton: str = ""):
         return None, "Analyse introuvable."
     if r.status_code == 429:
         return None, message_429(r)
-    return None, "Impossible de charger l'historique."
+    return None, "Impossible de charger les données."
 
 
 def page_historique() -> None:
@@ -758,10 +766,24 @@ def page_bientot(cle: str) -> None:
     st.markdown(f'<div class="pv-soon">{esc(BIENTOT[cle])}</div>', unsafe_allow_html=True)
 
 
+def page_dashboard() -> None:
+    st.markdown(bloc_topnav(PAGES["dashboard"][2]), unsafe_allow_html=True)
+    jeton = st.session_state.get("jeton")
+    if not jeton:
+        st.markdown(
+            '<div class="pv-soon">Connecte-toi pour consulter ton tableau de bord.</div>',
+            unsafe_allow_html=True,
+        )
+        return  # pas de st.stop() : le pied de page doit rester affiché
+    afficher_tableau_de_bord(api_get, jeton)
+
+
 if page == "analyse":
     page_analyse()
 elif page == "historique":
     page_historique()
+elif page == "dashboard":
+    page_dashboard()
 else:
     page_bientot(page)
 

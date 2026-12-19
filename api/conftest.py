@@ -32,6 +32,12 @@ def base_temporaire(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
 
 
+@pytest.fixture(autouse=True)
+def pas_de_gemini_reel(monkeypatch):
+    """Aucun test n'appelle le vrai Gemini, même si GEMINI_API_KEY est définie."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
 @pytest.fixture
 def creer_utilisateur():
     """Insère un utilisateur de test et renvoie son identifiant (utile aux tests de toutes les stories)."""
