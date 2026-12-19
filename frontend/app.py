@@ -12,6 +12,7 @@ import requests
 import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
+from page_parametres import afficher_parametres, entetes_gemini
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -426,6 +427,7 @@ with st.sidebar:
             st.session_state["page"] = cle
             st.session_state.pop("message", None)
             st.rerun()
+    afficher_parametres()
     st.markdown(bloc_profil(), unsafe_allow_html=True)
 
 
@@ -538,7 +540,8 @@ def exporter_rapport(fichier, cle: str) -> None:
                 r = requests.post(
                     f"{API_URL}/report",
                     files={"file": (nom_generique(fichier), fichier.getvalue(), fichier.type)},
-                    timeout=60,
+                    headers=entetes_gemini(),
+                    timeout=120,
                 )
                 if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/pdf"):
                     cd = r.headers.get("content-disposition", "")

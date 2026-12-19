@@ -36,9 +36,10 @@ def _texte(pdf: bytes) -> str:
 def test_rapport_avec_carte_montre_original_et_carte():
     pdf, _ = build_report(_image(), "pneumonia", 0.97, carte=_image(224))
     texte = _texte(pdf)
-    assert "Image originale" in texte
+    assert "Radiographie" in texte
     assert "Carte de chaleur" in texte
-    assert "pas une localisation certaine de lésion" in texte
+    assert "ne localise pas une lésion" in texte
+    assert texte.count("Avertissement") == 1
 
 
 def test_rapport_avec_carte_tient_sur_une_page():
@@ -64,7 +65,7 @@ def test_report_endpoint_contient_la_carte_de_chaleur():
     assert r.headers["content-type"] == "application/pdf"
     texte = _texte(r.content)
     assert "Carte de chaleur" in texte
-    assert "Image originale" in texte
+    assert "Radiographie" in texte
 
 
 def test_report_n_expose_pas_le_nom_du_fichier_envoye():
