@@ -22,6 +22,7 @@ import model_service
 from routers import analyses, health, predict, report
 from security import RateLimitMiddleware, SecurityHeadersMiddleware
 from routers import health, predict, report, explain
+from routers import stats
 logger = logging.getLogger("pulmovision")
 
 
@@ -58,3 +59,4 @@ app.include_router(explain.router)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(analyses.router)
+app.include_router(stats.router)
