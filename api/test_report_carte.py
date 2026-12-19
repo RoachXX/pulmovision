@@ -38,7 +38,8 @@ def test_rapport_avec_carte_montre_original_et_carte():
     texte = _texte(pdf)
     assert "Radiographie" in texte
     assert "Carte de chaleur" in texte
-    assert "ne localise pas une lésion" in texte
+    assert "la région la plus influente" in texte
+    assert "pas une localisation certaine de lésion" in texte
     assert texte.count("Avertissement") == 1
 
 

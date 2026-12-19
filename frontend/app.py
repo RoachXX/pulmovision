@@ -12,7 +12,7 @@ import requests
 import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
-from page_parametres import afficher_parametres, entetes_gemini
+from page_parametres import afficher_avis_envoi, afficher_parametres, entetes_gemini
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -410,6 +410,7 @@ if demande in PAGES:
 if st.query_params.get("logout"):
     st.session_state["page"] = "analyse"
     st.session_state["message"] = "Déconnexion : disponible avec l'authentification (Sprint 3)."
+    st.session_state.pop("gemini_cle", None)
     st.query_params.clear()
 
 page = st.session_state.get("page", "analyse")
@@ -533,6 +534,7 @@ def carte_resultat(label: str, confiance: float) -> str:
 
 def exporter_rapport(fichier, cle: str) -> None:
     """US17 : bouton « Exporter le rapport », placé sous le résultat."""
+    afficher_avis_envoi()
     if st.button("Exporter le rapport", key="exporter_rapport", width="stretch"):
         with st.spinner("Génération du rapport..."):
             try:

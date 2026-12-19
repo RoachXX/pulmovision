@@ -22,8 +22,9 @@ MODEL_ID = "lxyuan/vit-xray-pneumonia-classification"
 AVERTISSEMENT = "Prototype académique, ne remplace pas l'avis d'un médecin."
 MENTION_IA = ("Texte généré par IA à partir de la radiographie et du résultat du modèle, "
               "à relire, modifier et valider par un médecin.")
-MENTION_CARTE = ("La carte de chaleur indique les zones les plus influentes pour le modèle ; "
-                 "elle ne localise pas une lésion et ne constitue pas un diagnostic.")
+MENTION_CARTE = ("La zone colorée de la carte de chaleur est la région la plus influente pour le "
+                 "modèle ; ce n'est pas une localisation certaine de lésion et ne constitue pas "
+                 "un diagnostic.")
 LABELS = {"normal": "Normal", "pneumonia": "Pneumonie"}
 STATUTS = {
     "pending": "En attente de relecture",
@@ -87,18 +88,21 @@ def _bloc_signature(normal: ParagraphStyle) -> Table:
 def build_report(image: Image.Image, label: str, confidence: float,
                  analysis_id: str | None = None,
                  created_at: datetime | None = None,
+                 carte: Image.Image | None = None,
+                 carte_indisponible: bool = False,
+                 *,
                  statut: str | None = None,
                  verdict_corrige: str | None = None,
                  date_decision: datetime | None = None,
-                 carte: Image.Image | None = None,
-                 carte_indisponible: bool = False,
                  texte_medecin: str | None = None) -> tuple[bytes, str]:
     """Renvoie (octets du PDF, identifiant de l'analyse).
 
+    Les paramètres après « * » sont obligatoirement passés par mot-clé : l'ordre des
+    paramètres de l'US17 et de l'US9 ne change pas.
+
     US18 : statut (« pending », « validated » ou « corrected »), verdict_corrige et
-    date_decision sont facultatifs. Sans statut, le rapport est identique à celui de l'US17.
-    Le résultat du modèle reste toujours affiché ; après une décision, le verdict final
-    du relecteur est ajouté.
+    date_decision sont facultatifs. Le résultat du modèle reste toujours affiché ; après
+    une décision, le verdict final du relecteur est ajouté.
 
     US9 : carte est la carte de chaleur superposée à la radiographie, affichée à côté de
     l'image originale. carte_indisponible signale que la carte n'a pas pu être calculée.
