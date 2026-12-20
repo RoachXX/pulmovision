@@ -12,6 +12,7 @@ import requests
 import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
+from page_parametres import afficher_avis_envoi, afficher_parametres, entetes_gemini
 from page_dashboard import afficher_tableau_de_bord
 # ---------------------------------------------------------------------------
 # Configuration
@@ -407,6 +408,7 @@ if demande in PAGES:
 if st.query_params.get("logout"):
     st.session_state["page"] = "analyse"
     st.session_state["message"] = "Déconnexion : disponible avec l'authentification (Sprint 3)."
+    st.session_state.pop("gemini_cle", None)
     st.query_params.clear()
 
 page = st.session_state.get("page", "analyse")
@@ -424,6 +426,7 @@ with st.sidebar:
             st.session_state["page"] = cle
             st.session_state.pop("message", None)
             st.rerun()
+    afficher_parametres()
     st.markdown(bloc_profil(), unsafe_allow_html=True)
 
 
@@ -529,6 +532,7 @@ def carte_resultat(label: str, confiance: float) -> str:
 
 def exporter_rapport(fichier, cle: str) -> None:
     """US17 : bouton « Exporter le rapport », placé sous le résultat."""
+    afficher_avis_envoi()
     if st.button("Exporter le rapport", key="exporter_rapport", width="stretch"):
         with st.spinner("Génération du rapport..."):
             try:
@@ -536,7 +540,8 @@ def exporter_rapport(fichier, cle: str) -> None:
                 r = requests.post(
                     f"{API_URL}/report",
                     files={"file": (nom_generique(fichier), fichier.getvalue(), fichier.type)},
-                    timeout=60,
+                    headers=entetes_gemini(),
+                    timeout=120,
                 )
                 if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/pdf"):
                     cd = r.headers.get("content-disposition", "")
