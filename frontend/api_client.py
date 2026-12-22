@@ -53,13 +53,17 @@ def get(chemin: str, timeout: float | None = None):
     return reponse
 
 
-def post_fichier(chemin: str, nom_fichier: str, octets: bytes, type_mime: str, timeout: float):
+def post_fichier(chemin: str, nom_fichier: str, octets: bytes, type_mime: str, timeout: float,
+                 entetes_supplementaires: dict | None = None):
     """POST multipart authentifié (image). Renvoie la réponse ou un message d'erreur (str)."""
+    entetes = _en_tetes()
+    if entetes_supplementaires:
+        entetes.update(entetes_supplementaires)
     try:
         reponse = requests.post(
             f"{API_URL}{chemin}",
             files={"file": (nom_fichier, octets, type_mime)},
-            headers=_en_tetes(),
+            headers=entetes,
             timeout=timeout,
         )
     except requests.exceptions.ConnectionError:

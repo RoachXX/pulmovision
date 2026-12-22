@@ -290,17 +290,14 @@ def exporter_rapport(fichier, cle: str) -> None:
         with st.spinner("Génération du rapport..."):
             try:
                 # Nom générique : le nom du fichier d'origine n'est jamais envoyé.
+                                
                 r = api_client.post_fichier(
                     "/report",
                     nom_generique(fichier),
                     fichier.getvalue(),
                     fichier.type,
-                    60,
-                r = requests.post(
-                    f"{API_URL}/report",
-                    files={"file": (nom_generique(fichier), fichier.getvalue(), fichier.type)},
-                    headers=entetes_gemini(),
-                    timeout=120,
+                    120,
+                    entetes_supplementaires=entetes_gemini(),
                 )
                 if isinstance(r, str):
                     st.error(r)
