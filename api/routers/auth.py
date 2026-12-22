@@ -17,6 +17,8 @@ MOT_DE_PASSE_ERREUR = (
     "E-mail ou mot de passe incorrect."
 )
 INSCRIPTION_ERREUR = "Impossible de créer le compte."
+# Hash factice constant (même coût bcrypt) pour éviter l'énumération par le temps.
+_HASH_FACTICE = bcrypt.hashpw(b"mot-de-passe-factice-us11", bcrypt.gensalt()).decode("ascii")
 
 
 class Inscription(BaseModel):
@@ -73,13 +75,12 @@ def connecter(donnees: Connexion) -> dict:
             "SELECT id, email, password_hash FROM users WHERE email = ?", (email,)
         ).fetchone()
 
-    if ligne is None:
-        raise erreur
+    hash_a_verifier = ligne["password_hash"] if ligne is not None else _HASH_FACTICE
     try:
-        valide = bcrypt.checkpw(donnees.password.encode("utf-8"), ligne["password_hash"].encode("ascii"))
+        valide = bcrypt.checkpw(donnees.password.encode("utf-8"), hash_a_verifier.encode("ascii"))
     except (ValueError, TypeError):
         valide = False
-    if not valide:
+    if ligne is None or not valide:
         raise erreur
 
     jeton = creer_jeton_utilisateur(ligne["id"], ligne["email"])

@@ -71,26 +71,30 @@ def page_auth() -> None:
     ):
         donnees = {"email": email, "password": password}
         chemin = "/auth/login" if mode == "connexion" else "/auth/register"
-        reponse = api_client.post_json_public(chemin, donnees)
-        if reponse is None:
-            st.error("L'API est injoignable. Vérifie qu'elle est lancée.")
-        elif reponse.status_code in (200, 201):
-            if mode == "connexion":
-                st.session_state["jeton"] = reponse.json()["access_token"]
-                st.session_state["utilisateur_email"] = email
-                st.session_state["page"] = "analyse"
-                st.rerun()
+        try:
+            reponse = api_client.post_json_public(chemin, donnees)
+            if reponse is None:
+                st.error("L'API est injoignable. Vérifie qu'elle est lancée.")
+            elif reponse.status_code in (200, 201):
+                if mode == "connexion":
+                    st.session_state["jeton"] = reponse.json()["access_token"]
+                    st.session_state["utilisateur_email"] = email
+                    st.session_state["page"] = "analyse"
+                    st.rerun()
+                else:
+                    st.session_state["message"] = "Compte créé. Connecte-toi maintenant."
+                    st.session_state["auth_mode"] = "connexion"
+                    st.rerun()
+            elif reponse.status_code == 429:
+                st.error("Trop de requêtes. Réessaie dans un instant.")
             else:
-                st.session_state["message"] = "Compte créé. Connecte-toi maintenant."
-                st.session_state["auth_mode"] = "connexion"
-                st.rerun()
-        elif reponse.status_code == 429:
-            st.error("Trop de requêtes. Réessaie dans un instant.")
-        else:
-            try:
-                detail = reponse.json().get("detail", "Opération impossible.")
-            except Exception:
-                detail = "Opération impossible."
-            st.error(detail)
+                try:
+                    detail = reponse.json().get("detail", "Opération impossible.")
+                except Exception:
+                    detail = "Opération impossible."
+                st.error(detail)
+        finally:
+            st.session_state.pop("auth_password", None)
+            st.session_state.pop("auth_password_confirm", None)
 
     st.markdown(bloc_footer(), unsafe_allow_html=True)

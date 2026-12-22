@@ -8,6 +8,7 @@ import pytest
 # afin que l'application réelle ne renvoie pas d'erreur 429 pendant la suite de tests.
 # Les tests de l'US12 fixent leur propre limite et ne sont pas concernés.
 os.environ.setdefault("RATE_LIMIT_MAX", "1000")
+os.environ.setdefault("AUTH_RATE_LIMIT_MAX", "1000")
 # L'US11 lit JWT_SECRET à l'émission/validation des jetons : valeur de test, jamais en dépôt.
 os.environ.setdefault("JWT_SECRET", "secret-de-test-us11")
 
@@ -36,6 +37,35 @@ def base_temporaire(tmp_path, monkeypatch):
 def pas_de_gemini_reel(monkeypatch):
     """Aucun test n'appelle le vrai Gemini, même si GEMINI_API_KEY est définie."""
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def reinitialiser_rate_limit():
+    """Reinitialise les compteurs de limitation entre les tests (evite les 429 parasites)."""
+    from security import RateLimitMiddleware
+
+    def _reset(app):
+        if getattr(app, "middleware_stack", None) is None:
+            app.build_middleware_stack()
+        stack = getattr(app, "middleware_stack", None)
+        while stack is not None:
+            if isinstance(stack, RateLimitMiddleware):
+                stack.reset()
+            stack = getattr(stack, "app", None)
+
+    try:
+        from main import app
+
+        _reset(app)
+    except Exception:
+        pass
+    yield
+    try:
+        from main import app
+
+        _reset(app)
+    except Exception:
+        pass
 
 
 @pytest.fixture
