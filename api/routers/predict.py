@@ -10,14 +10,13 @@ Erreurs :
 """
 
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 import analyses_repo
 import model_service
-from current_user import get_current_user_optional
+from current_user import get_current_user
 from file_validator import validate_file
 
 router = APIRouter(tags=["analyse"])
@@ -27,7 +26,7 @@ logger = logging.getLogger("pulmovision")
 @router.post("/predict")
 async def predict(
     file: UploadFile = File(...),
-    utilisateur: Optional[dict] = Depends(get_current_user_optional),
+    utilisateur: dict = Depends(get_current_user),
 ):
     data = await validate_file(file)
     try:
@@ -53,7 +52,7 @@ async def predict(
 
     # Enregistrement de l'analyse (US13) : volontairement HORS du try ci-dessus, pour qu'une
     # erreur de base de données ne soit pas transformée en « erreur interne » d'analyse.
-    if utilisateur is not None:
+    if utilisateur:
         try:
             analysis_id = await run_in_threadpool(
                 analyses_repo.creer, utilisateur["id"], resultat["label"], resultat["confidence"]
