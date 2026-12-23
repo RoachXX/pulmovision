@@ -67,8 +67,18 @@ def test_connexion_correcte(sans_surcharge):
     assert "password" not in corps
 
 
-def test_mauvais_mot_de_passe_et_email_inconnu_meme_message(sans_surcharge):
+def test_mauvais_mot_de_passe_et_email_inconnu_meme_message(sans_surcharge, monkeypatch):
     assert _inscrire().status_code == 200
+
+    appels = {"n": 0}
+    vrai_checkpw = bcrypt.checkpw
+
+    def espion(password, hashed):
+        appels["n"] += 1
+        return vrai_checkpw(password, hashed)
+
+    monkeypatch.setattr("routers.auth.bcrypt.checkpw", espion)
+
     mauvais = client.post(
         "/auth/login", json={"email": "imane@example.com", "password": "mauvais"}
     )
@@ -77,7 +87,10 @@ def test_mauvais_mot_de_passe_et_email_inconnu_meme_message(sans_surcharge):
     )
     assert mauvais.status_code == 401
     assert inconnu.status_code == 401
+    assert mauvais.json() == inconnu.json()
     assert mauvais.json()["detail"] == inconnu.json()["detail"]
+    # Le hash factice doit ?tre v?rifi? m?me quand l'e-mail est inconnu.
+    assert appels["n"] == 2
     assert "motdepasse123" not in mauvais.text
     assert "mauvais" not in mauvais.text
     assert "inconnu@example.com" not in inconnu.text
@@ -146,7 +159,7 @@ def test_limitation_du_login_429(sans_surcharge):
 
     app_limitee = FastAPI()
     app_limitee.include_router(auth_router)
-    app_limitee.add_middleware(RateLimitMiddleware, max_requests=2, window_seconds=60)
+    app_limitee.add_middleware(RateLimitMiddleware, max_requests=2, window_seconds=60, auth_max_requests=2)
     client_limitee = TestClient(app_limitee)
 
     for _ in range(2):

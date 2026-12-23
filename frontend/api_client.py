@@ -14,6 +14,22 @@ API_TIMEOUT = float(os.getenv("API_TIMEOUT", "30"))
 
 _SESSION_EXPIREE = "Session expirée : reconnecte-toi."
 
+# Clés de session liées à l'utilisateur (auth + résultats). Source unique pour logout/expiration.
+CLES_SESSION_UTILISATEUR = (
+    "jeton",
+    "utilisateur_email",
+    "gemini_cle",
+    "analyse",
+    "rapport",
+    "carte",
+)
+
+
+def effacer_session_utilisateur() -> None:
+    """Supprime les données utilisateur de la session (déconnexion ou expiration)."""
+    for cle in CLES_SESSION_UTILISATEUR:
+        st.session_state.pop(cle, None)
+
 
 def _jeton() -> str:
     return st.session_state.get("jeton", "")
@@ -25,8 +41,7 @@ def _en_tetes() -> dict:
 
 
 def _traiter_401(reponse) -> str:
-    st.session_state.pop("jeton", None)
-    st.session_state.pop("utilisateur_email", None)
+    effacer_session_utilisateur()
     st.session_state["page"] = "auth"
     st.session_state["message"] = _SESSION_EXPIREE
     st.session_state["auth_mode"] = "connexion"

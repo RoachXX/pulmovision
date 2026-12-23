@@ -142,11 +142,9 @@ if demande in PAGES:
 
 # Déconnexion (US11) : le lien du menu profil ouvre ?logout=1 dans l'adresse.
 if st.query_params.get("logout"):
-    st.session_state.pop("jeton", None)
-    st.session_state.pop("utilisateur_email", None)
+    api_client.effacer_session_utilisateur()
     st.session_state["page"] = "accueil"
     st.session_state["message"] = "Tu es déconnecté. À bientôt !"
-    st.session_state.pop("gemini_cle", None)
     st.query_params.clear()
 
 connecte = bool(st.session_state.get("jeton"))
