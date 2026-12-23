@@ -18,6 +18,8 @@ from reportlab.platypus import (
     Table, TableStyle,
 )
 
+from gemini_report import TEXTE_SECOURS
+
 MODEL_ID = "lxyuan/vit-xray-pneumonia-classification"
 AVERTISSEMENT = "Prototype académique, ne remplace pas l'avis d'un médecin."
 MENTION_IA = ("Texte généré par IA à partir de la radiographie et du résultat du modèle, "
@@ -31,8 +33,16 @@ STATUTS = {
     "validated": "Validé par un relecteur",
     "corrected": "Corrigé par un relecteur",
 }
-COULEURS = {"normal": colors.HexColor("#2A9D8F"), "pneumonia": colors.HexColor("#D64545")}
-VERT = colors.HexColor("#1F5F6B")
+# Couleurs du site (voir frontend/ui_commun.py).
+ENCRE = colors.black  # texte courant
+VERT = colors.HexColor("#178560")
+GRIS = colors.HexColor("#5B7A70")
+BANDEAU = colors.HexColor("#BDEBD6")
+FOND = colors.HexColor("#F2FBF7")
+BORDURE = colors.HexColor("#C6EEDD")
+FOND_AVERT = colors.HexColor("#FFF5E4")
+TEXTE_AVERT = colors.HexColor("#7A5200")
+COULEURS = {"normal": colors.HexColor("#1FA578"), "pneumonia": colors.HexColor("#D64545")}
 LOGO = Path(__file__).parent / "assets" / "logo.png"  # chemin fixe, jamais un nom venant du client
 
 
@@ -63,24 +73,38 @@ def _logo_flowable(max_h: float, max_w: float):
 
 def _bloc_signature(normal: ParagraphStyle) -> Table:
     """Encadré vide à remplir à la main : le PDF ne paraît jamais déjà signé."""
-    petit = ParagraphStyle("petit", parent=normal, fontSize=9, leading=12,
-                           textColor=colors.HexColor("#5B7A70"))
+    petit = ParagraphStyle("petit_signature", parent=normal, fontSize=8.5, leading=11,
+                           textColor=GRIS)
     tableau = Table(
-        [[Paragraph("Nom et prénom du médecin", petit), Paragraph("Date", petit)],
-         ["", ""],
-         [Paragraph("Signature et cachet", petit), ""],
-         ["", ""]],
-        colWidths=[10 * cm, 6 * cm],
-        rowHeights=[0.7 * cm, 1.1 * cm, 0.7 * cm, 3 * cm],
+        [[Paragraph("Nom et prénom du médecin", petit), Paragraph("Date", petit),
+          Paragraph("Signature et cachet", petit)],
+         ["", "", ""]],
+        colWidths=[6 * cm, 3.5 * cm, 6.5 * cm],
+        rowHeights=[0.6 * cm, 1.9 * cm],
     )
     tableau.setStyle(TableStyle([
-        ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#1F5F6B")),
-        ("LINEBELOW", (0, 1), (-1, 1), 0.5, colors.HexColor("#CBE7DE")),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.5, colors.HexColor("#CBE7DE")),
-        ("LINEAFTER", (0, 0), (0, 1), 0.5, colors.HexColor("#CBE7DE")),
-        ("SPAN", (0, 2), (1, 2)),
-        ("SPAN", (0, 3), (1, 3)),
+        ("BOX", (0, 0), (-1, -1), 0.8, BORDURE),
+        ("INNERGRID", (0, 0), (-1, -1), 0.8, BORDURE),
+        ("BACKGROUND", (0, 0), (-1, 0), FOND),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    return tableau
+
+
+def _bloc_avertissement(phrases: list[str], petit: ParagraphStyle) -> Table:
+    """Encadré crème avec texte brun, comme l'avertissement du site."""
+    style = ParagraphStyle("avert", parent=petit, fontSize=8.5, leading=12,
+                           textColor=TEXTE_AVERT)
+    tableau = Table(
+        [[Paragraph("<b>Avertissement.</b> " + " ".join(phrases), style)]],
+        colWidths=[16 * cm],
+    )
+    tableau.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), FOND_AVERT),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
     ]))
     return tableau
 
@@ -108,8 +132,8 @@ def build_report(image: Image.Image, label: str, confidence: float,
     l'image originale. carte_indisponible signale que la carte n'a pas pu être calculée.
 
     Compte rendu : texte_medecin (facultatif) est un texte formel généré par une IA. Il est
-    placé sur une 2e page, avec l'encadré vide (nom, date, signature, cachet). Un seul
-    avertissement figure à la fin du rapport.
+    suivi de l'encadré vide (nom, date, signature, cachet), et les images passent en annexe.
+    Un seul avertissement figure à la fin du rapport.
     """
     if label not in LABELS:
         raise ValueError("Étiquette inconnue.")
@@ -127,122 +151,153 @@ def build_report(image: Image.Image, label: str, confidence: float,
     pct = round(min(max(confidence, 0.0), 1.0) * 100)  # même arrondi que l'interface
 
     styles = getSampleStyleSheet()
-    titre = ParagraphStyle("titre", parent=styles["Title"], textColor=VERT, fontSize=22)
-    normal = ParagraphStyle("normal", parent=styles["Normal"], fontSize=11, leading=15)
-    verdict = ParagraphStyle("verdict", parent=normal, fontSize=14, leading=18,
-                             textColor=COULEURS[label])
-    alerte = ParagraphStyle("alerte", parent=normal, textColor=colors.HexColor("#7A5200"),
-                            backColor=colors.HexColor("#FFF7E6"), borderPadding=8)
+    normal = ParagraphStyle("normal", parent=styles["Normal"], fontSize=10, leading=13.5,
+                            textColor=ENCRE)
+    titre = ParagraphStyle("titre", parent=normal, fontName="Helvetica-Bold", fontSize=14,
+                           leading=18, alignment=1)
+    centre = ParagraphStyle("centre", parent=normal, alignment=1, fontSize=8.5, leading=11,
+                            textColor=GRIS)
+    droite = ParagraphStyle("droite", parent=normal, alignment=2, fontSize=9, leading=13)
+    section = ParagraphStyle("section", parent=normal, fontName="Helvetica-Bold", fontSize=10,
+                             textColor=VERT)
+    texte_style = ParagraphStyle("texte", parent=normal, alignment=4, spaceAfter=5)
+    petit = ParagraphStyle("petit", parent=normal, fontSize=8, leading=10.5, textColor=GRIS)
 
-    titre_gauche = ParagraphStyle("titre_gauche", parent=titre, alignment=0)  # aligné à gauche
-    logo = _logo_flowable(2 * cm, 2.6 * cm)
-    entete_texte = [
-        Paragraph("PulmoVision", titre_gauche),
-        Paragraph("Rapport d'analyse d'une radiographie thoracique", normal),
-    ]
-    if logo is not None:
-        entete = Table([[logo, entete_texte]], colWidths=[3 * cm, 13 * cm])
-        entete.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    def rubrique(nom):
+        titre_section = Table([[Paragraph(nom, section)]], colWidths=[16 * cm])
+        titre_section.setStyle(TableStyle([
+            ("LINEBELOW", (0, 0), (-1, -1), 1, BORDURE),
             ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ]))
-        elements_entete = [entete]
-    else:
-        elements_entete = entete_texte
+        return [Spacer(1, 0.25 * cm), titre_section, Spacer(1, 0.2 * cm)]
 
-    lignes = [
-        ("Identifiant d'analyse", analysis_id),
-        ("Date et heure", created_at.strftime("%d/%m/%Y %H:%M")),
-        ("Modèle utilisé", MODEL_ID),
-        ("Résultat", f"<b>{LABELS[label]}</b>"),
-        ("Probabilité", f"{pct} %"),
-    ]
-    if statut is not None:
-        lignes.append(("Statut", STATUTS[statut]))
-        if date_decision is not None and statut != "pending":
-            lignes.append(("Date de la décision", date_decision.strftime("%d/%m/%Y %H:%M")))
-        if verdict_final is not None:
-            lignes.append(("Verdict final (relecteur)", f"<b>{LABELS[verdict_final]}</b>"))
-    cellules = []
-    for nom, valeur in lignes:
-        if nom == "Résultat":
-            style = verdict
-        elif nom == "Verdict final (relecteur)":
-            style = ParagraphStyle("verdict_final", parent=verdict, textColor=COULEURS[verdict_final])
-        else:
-            style = normal
-        cellules.append([Paragraph(nom, normal), Paragraph(valeur, style)])
-    tableau = Table(cellules, colWidths=[5 * cm, 11 * cm])
-    tableau.setStyle(TableStyle([
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBE7DE")),
-        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF6FB")),
+    def ligne(nom, valeur):
+        return Paragraph(f"<b>{nom} :</b> {valeur}", normal)
+
+    def pointilles(nom, n):
+        return Paragraph(f"<b>{nom} :</b> <font color='#9FB8AE'>{'.' * n}</font>", normal)
+
+    # En-tête : bandeau aux couleurs du site.
+    logo = _logo_flowable(1.6 * cm, 1.7 * cm)
+    nom_app = Paragraph(
+        "<font size='17'><b>Pulmo<font color='#0B6B4B'>Vision</font></b></font><br/>"
+        "Imagerie thoracique · Prototype académique",
+        ParagraphStyle("etab", parent=normal, fontSize=8.5, leading=17))
+    references = Paragraph(
+        f"<b>Identifiant d'analyse :</b> {analysis_id}<br/>"
+        f"<b>Date et heure :</b> {created_at.strftime('%d/%m/%Y %H:%M')}", droite)
+    entete = Table([[logo or "", nom_app, references]], colWidths=[2.3 * cm, 7 * cm, 6.7 * cm])
+    entete.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), BANDEAU),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("LINEBELOW", (0, 0), (-1, -1), 2, VERT),
     ]))
+    elements = [
+        entete, Spacer(1, 0.4 * cm),
+        Paragraph("COMPTE RENDU DE RADIOGRAPHIE THORACIQUE", titre),
+        Paragraph("Rapport d'analyse d'une radiographie thoracique", centre),
+    ]
 
-    legende = ParagraphStyle("legende", parent=normal, fontSize=9, leading=12,
-                             alignment=1, textColor=colors.HexColor("#5B7A70"))
+    # Identification : remplie à la main, l'application n'enregistre aucune donnée du patient.
+    patient = Table(
+        [[pointilles("Nom et prénom du patient", 38), pointilles("Âge", 14)],
+         [pointilles("Sexe", 24), pointilles("N° de dossier", 14)],
+         [pointilles("Médecin prescripteur", 46), ""]],
+        colWidths=[10.5 * cm, 5.5 * cm],
+    )
+    patient.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.8, BORDURE),
+        ("BACKGROUND", (0, 0), (-1, -1), FOND),
+        ("SPAN", (0, 2), (1, 2)),
+    ]))
+    elements += [*rubrique("IDENTIFICATION DU PATIENT"), patient,
+                 *rubrique("INDICATION"), pointilles("Motif de l'examen", 90),
+                 *rubrique("TECHNIQUE"),
+                 Paragraph("Radiographie thoracique. Analyse assistée par ordinateur.", normal),
+                 ligne("Modèle utilisé", MODEL_ID)]
+
+    if texte_medecin:
+        elements += rubrique("Compte rendu")
+        elements += [Paragraph(escape(p.strip()).replace("\n", "<br/>"), texte_style)
+                     for p in texte_medecin.strip().split("\n\n") if p.strip()]
+
+    couleur = COULEURS[verdict_final or label]
+
+    def fort(cle):
+        return f"<font color='#{COULEURS[cle].hexval()[2:]}' size='13'><b>{LABELS[cle]}</b></font>"
+
+    lignes = [ligne("Résultat", fort(label)), ligne("Probabilité", f"{pct} %")]
+    if statut is not None:
+        lignes.append(ligne("Statut", STATUTS[statut]))
+        if date_decision is not None and statut != "pending":
+            lignes.append(
+                ligne("Date de la décision", date_decision.strftime("%d/%m/%Y %H:%M")))
+    if verdict_final is not None:
+        lignes.append(ligne("Verdict final (relecteur)", fort(verdict_final)))
+    conclusion = Table([[p] for p in lignes], colWidths=[16 * cm])
+    conclusion.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), FOND),
+        ("LINEBEFORE", (0, 0), (0, -1), 4, couleur),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    elements.append(KeepTogether([*rubrique("CONCLUSION"), conclusion]))
+
+    # Images : en annexe si un compte rendu existe, sinon sur la même page.
+    taille = 7.4 * cm if texte_medecin else 5 * cm
     if carte is not None:
         original_carre = image.convert("RGB").resize((448, 448))  # même cadrage que la carte
         images = Table(
-            [[_image_flowable(original_carre, 7.6 * cm, 7.6 * cm),
-              _image_flowable(carte, 7.6 * cm, 7.6 * cm)],
-
-             [Paragraph("Radiographie", legende), Paragraph("Carte de chaleur", legende)]],
-
+            [[_image_flowable(original_carre, taille, taille),
+              _image_flowable(carte, taille, taille)],
+             [Paragraph("Figure 1 : Radiographie", centre),
+              Paragraph("Figure 2 : Carte de chaleur", centre)]],
             colWidths=[8 * cm, 8 * cm],
         )
-        images.setStyle(TableStyle([
-            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 1), (-1, 1), 4),
-        ]))
-        corps_images = [images]
+        images.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                                    ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        bloc_images = [images]
     else:
-        corps_images = [_image_flowable(image, 16 * cm, 10 * cm)]
+        bloc_images = [_image_flowable(image, 16 * cm, taille)]
         if carte_indisponible:
-            corps_images += [Spacer(1, 0.3 * cm),
-                             Paragraph("Carte de chaleur non disponible pour cette analyse.", legende)]
+            bloc_images.append(
+                Paragraph("Carte de chaleur non disponible pour cette analyse.", centre))
 
     # Un seul avertissement, à la fin : les phrases s'ajoutent selon le contenu du rapport.
     phrases = [AVERTISSEMENT]
-    if texte_medecin:
+    if texte_medecin and texte_medecin != TEXTE_SECOURS:
         phrases.append(MENTION_IA)
     if carte is not None:
         phrases.append(MENTION_CARTE)
-    avertissement = Paragraph("<b>Avertissement.</b> " + " ".join(phrases), alerte)
+    avertissement = _bloc_avertissement(phrases, petit)
 
     if texte_medecin:
-        sous_titre = ParagraphStyle("sous_titre", parent=styles["Heading2"], textColor=VERT)
-        corps = escape(texte_medecin.strip()).replace("\n", "<br/>")
-        fin = [
-            *corps_images,
-            PageBreak(),
-            Paragraph("Compte rendu", sous_titre),
-            Paragraph(f"Analyse n° {analysis_id}, du {created_at.strftime('%d/%m/%Y')}", normal),
-            Spacer(1, 0.4 * cm),
-            Paragraph(corps, normal),
-            Spacer(1, 1 * cm),
-            KeepTogether([_bloc_signature(normal)]),
-            Spacer(1, 1 * cm),
-            avertissement,
-        ]
+        elements += [Spacer(1, 0.35 * cm), KeepTogether([_bloc_signature(normal)]),
+                     PageBreak(), *rubrique("ANNEXE : IMAGERIE"), *bloc_images]
     else:
-        fin = [*corps_images, Spacer(1, 0.6 * cm), avertissement]
+        elements += [*rubrique("IMAGERIE"), *bloc_images]
+    elements += [Spacer(1, 0.3 * cm), avertissement]
+
+    def pied_de_page(canvas, doc):
+        canvas.saveState()
+        canvas.setStrokeColor(VERT)
+        canvas.line(2.5 * cm, 1.3 * cm, A4[0] - 2.5 * cm, 1.3 * cm)
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(GRIS)
+        canvas.drawString(2.5 * cm, 0.8 * cm, f"PulmoVision · Analyse n° {analysis_id}")
+        canvas.drawRightString(A4[0] - 2.5 * cm, 0.8 * cm, f"Page {doc.page}")
+        canvas.restoreState()
 
     buffer = BytesIO()
     doc = SimpleDocTemplate(
-        buffer, pagesize=A4, leftMargin=2.5 * cm, rightMargin=2.5 * cm,
-        topMargin=2 * cm, bottomMargin=2 * cm,
+        buffer, pagesize=A4, leftMargin=2.5 * cm - 6, rightMargin=2.5 * cm - 6,
+        topMargin=1 * cm, bottomMargin=1.6 * cm,
         title=f"Rapport PulmoVision {analysis_id}",
         author="PulmoVision", creator="PulmoVision", subject="Rapport d'analyse",
     )
-    doc.build([
-        *elements_entete,
-        Spacer(1, 0.6 * cm),
-        tableau,
-        Spacer(1, 0.6 * cm),
-        *fin,
-    ])
+    doc.build(elements, onFirstPage=pied_de_page, onLaterPages=pied_de_page)
     return buffer.getvalue(), analysis_id
