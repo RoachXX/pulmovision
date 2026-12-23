@@ -3,13 +3,14 @@ et le compte rendu rédigé par Gemini."""
 import logging
 from io import BytesIO
 
-from fastapi import APIRouter, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Header
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from PIL import Image
 
 import gemini_report
 import model_service
+from current_user import get_current_user
 from file_validator import validate_file
 from report_pdf import build_report
 
@@ -18,8 +19,12 @@ logger = logging.getLogger("pulmovision")
 
 
 @router.post("/report")
-async def report(file: UploadFile = File(...),
-                 x_gemini_key: str | None = Header(default=None)):
+async def report(
+    file: UploadFile = File(...),
+    utilisateur: dict = Depends(get_current_user),
+    x_gemini_key: str | None = Header(default=None)
+   
+):
     # Même validation que /predict (US8) : lève HTTPException 400 ou 413 si invalide.
     data = await validate_file(file)
     image = Image.open(BytesIO(data)).convert("RGB")

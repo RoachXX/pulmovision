@@ -3,10 +3,11 @@
 Deux middlewares, branchés dans main.py.
 
 Limites connues (acceptables pour un prototype) :
-- le compteur est en mémoire et propre à un processus ;
-- la limite est appliquée par adresse IP du client. L'interface Streamlit appelle l'API
-  depuis son propre serveur : tous les utilisateurs partagent donc la même adresse et le
-  même compteur. Une limite par utilisateur sera possible avec l'authentification (US11).
+- les deux compteurs sont en mémoire et propres à un processus : un pour /predict et /report,
+  un autre, indépendant, pour /auth/login et /auth/register ;
+- la limite est appliquée par adresse IP du client dans chaque compteur. L'interface Streamlit
+  appelle l'API depuis son propre serveur : tous les utilisateurs partagent donc la même adresse
+  et le même compteur au sein de chaque catégorie. Une limite par utilisateur reste possible.
 """
 
 import os
@@ -37,38 +38,62 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 # ------------------------------------------------------------- limitation des requêtes
-RATE_LIMITED_PATHS = {"/predict", "/report", "/explain"}
+AUTH_RATE_LIMITED_PATHS = {"/auth/login", "/auth/register"}
+API_RATE_LIMITED_PATHS = {"/predict", "/report", "/explain"}
 DEFAULT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX", "20"))
 DEFAULT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW", "60"))
+DEFAULT_AUTH_MAX_REQUESTS = int(os.getenv("AUTH_RATE_LIMIT_MAX", "10"))
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Limite le nombre de POST sur /predict et /report par client et par fenêtre de temps.
+    """Limite les POST /predict et /report, et s?parement les POST /auth/*, par IP.
 
-    Au-delà de la limite : erreur 429 avec l'en-tête Retry-After (secondes à attendre).
-    Les deux endpoints partagent le même compteur, car /report relance une analyse.
+    Au-del? de la limite : erreur 429 avec l'en-t?te Retry-After (secondes ? attendre).
+    Le compteur /auth/* est distinct de celui de /predict et /report.
     """
 
-    def __init__(self, app, max_requests=DEFAULT_MAX_REQUESTS, window_seconds=DEFAULT_WINDOW_SECONDS):
+    def __init__(
+        self,
+        app,
+        max_requests=DEFAULT_MAX_REQUESTS,
+        window_seconds=DEFAULT_WINDOW_SECONDS,
+        auth_max_requests=DEFAULT_AUTH_MAX_REQUESTS,
+    ):
         super().__init__(app)
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.auth_max_requests = auth_max_requests
         self.hits = defaultdict(deque)
+        self.auth_hits = defaultdict(deque)
+
+    def reset(self):
+        """R?initialise les compteurs (utilis? par les tests)."""
+        self.hits.clear()
+        self.auth_hits.clear()
 
     async def dispatch(self, request, call_next):
-        if request.method == "POST" and request.url.path in RATE_LIMITED_PATHS:
-            client = request.client.host if request.client else "inconnu"
-            now = time.monotonic()
-            recent = self.hits[client]
-            while recent and now - recent[0] > self.window_seconds:
-                recent.popleft()
-            if len(recent) >= self.max_requests:
-                retry_after = int(self.window_seconds - (now - recent[0])) + 1
-                return JSONResponse(
-                    status_code=429,
-                    content={"detail": "Trop de requêtes : réessayez dans quelques instants."},
-                    headers={"Retry-After": str(retry_after)},
-                )
-            recent.append(now)
+        if request.method == "POST":
+            if request.url.path in AUTH_RATE_LIMITED_PATHS:
+                bucket = self.auth_hits
+                max_requests = self.auth_max_requests
+            elif request.url.path in API_RATE_LIMITED_PATHS:
+                bucket = self.hits
+                max_requests = self.max_requests
+            else:
+                bucket = None
+                max_requests = None
+            if bucket is not None:
+                client = request.client.host if request.client else "inconnu"
+                now = time.monotonic()
+                recent = bucket[client]
+                while recent and now - recent[0] > self.window_seconds:
+                    recent.popleft()
+                if len(recent) >= max_requests:
+                    retry_after = int(self.window_seconds - (now - recent[0])) + 1
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": "Trop de requêtes : réessayez dans quelques instants."},
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                recent.append(now)
         return await call_next(request)
-
