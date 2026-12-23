@@ -367,7 +367,9 @@ def appeler_explain(fichier):
 
 def original_base64(fichier) -> str:
     """Radiographie telle que le modèle la reçoit (224 x 224), pour la comparer à la carte."""
-    image = Image.open(io.BytesIO(fichier.getvalue())).convert("RGB").resize((224, 224))
+    from vue_image import vers_rgb  # même décodage que le modèle (EXIF, PNG 16 bits)
+
+    image = vers_rgb(fichier.getvalue()).resize((224, 224), Image.Resampling.BILINEAR)
     tampon = io.BytesIO()
     image.save(tampon, format="PNG")
     return base64.b64encode(tampon.getvalue()).decode()
@@ -439,7 +441,7 @@ def section_carte_chaleur(fichier, cle: str) -> None:
         b64_original = original_base64(fichier)
         b64_carte = base64.b64encode(carte["png"]).decode()
         vue_originale = bloc_vue_carte(
-            "Image originale", "orig", b64_original, "Radiographie redimensionnée (224 × 224), comme vue par le modèle."
+            "Image originale", "orig", b64_original, "Radiographie envoyée à l'analyse."
         )
         vue_carte = bloc_vue_carte(
             "Carte de chaleur", "heat", b64_carte, "Zones ayant le plus influencé la décision du modèle."
