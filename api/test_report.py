@@ -33,11 +33,18 @@ def analyse_simulee(monkeypatch):
     """Simule l'analyse : les tests ne chargent pas le vrai modèle."""
     monkeypatch.setattr(model_service, "analyser",
                         lambda data: {"label": "pneumonia", "confidence": 0.94})
+    monkeypatch.setattr(model_service, "expliquer", lambda data: _png_carte())
 
 
 def _image(format_: str = "PNG") -> bytes:
     buf = BytesIO()
     Image.new("RGB", (200, 160), (120, 120, 120)).save(buf, format_)
+    return buf.getvalue()
+
+
+def _png_carte() -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", (224, 224), (200, 40, 40)).save(buf, "PNG")
     return buf.getvalue()
 
 
@@ -208,3 +215,25 @@ def test_report_avec_le_vrai_modele(monkeypatch):
     r = _envoyer()
     assert r.status_code == 200
     assert re.search(r"(Normal|Pneumonie)", _texte(r))
+
+
+# ---------- Modèle indisponible et carte en échec ----------
+
+def test_modele_indisponible_renvoie_503_sans_details(monkeypatch):
+    def indisponible(data):
+        raise model_service.ModeleIndisponible("chemin secret")
+
+    monkeypatch.setattr(model_service, "analyser", indisponible)
+    r = _envoyer()
+    assert r.status_code == 503
+    assert "secret" not in r.text
+
+
+def test_carte_en_echec_le_rapport_est_quand_meme_produit(monkeypatch):
+    def boom(data):
+        raise RuntimeError("calcul impossible")
+
+    monkeypatch.setattr(model_service, "expliquer", boom)
+    r = _envoyer()
+    assert r.status_code == 200
+    assert "non disponible" in " ".join(_texte(r).split())

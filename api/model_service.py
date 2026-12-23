@@ -53,3 +53,10 @@ def expliquer(data: bytes) -> bytes:
     tampon = BytesIO()
     image.save(tampon, format="PNG")
     return tampon.getvalue()
+
+
+def lire_image(data: bytes):
+    """Radiographie décodée comme pour le modèle (EXIF, PNG 16 bits, RGB)."""
+    from preprocessing import load_image
+
+    return load_image(data)

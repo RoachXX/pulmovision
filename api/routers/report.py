@@ -35,14 +35,19 @@ async def report(
 ):
     # Même validation que /predict (US8) : lève HTTPException 400 ou 413 si invalide.
     data = await validate_file(file)
-    image = Image.open(BytesIO(data)).convert("RGB")
     try:
+        image = await run_in_threadpool(model_service.lire_image, data)
         # Même analyse que /predict, dans un thread car le calcul est lourd.
         resultat = await run_in_threadpool(model_service.analyser, data)
-    except ValueError:
+    except (ValueError, OSError, Image.DecompressionBombError):
         raise HTTPException(
             status_code=400,
             detail="Image refusée : fichier invalide ou corrompu.",
+        )
+    except model_service.ModeleIndisponible:
+        raise HTTPException(
+            status_code=503,
+            detail="Service d'analyse momentanément indisponible.",
         )
 
     # US18 : reprendre le statut de l'analyse enregistrée (propriétaire uniquement).

@@ -7,7 +7,7 @@ import torch
 from PIL import Image
 from transformers import AutoImageProcessor, AutoModelForImageClassification
 
-from preprocessing import preprocess_image
+from preprocessing import load_image, preprocess_image
 
 MODEL_ID = "lxyuan/vit-xray-pneumonia-classification"
 # Version figée du modèle : les poids téléchargés ne peuvent pas changer sans prévenir.
@@ -82,13 +82,10 @@ def attention_rollout(image):
 def overlay_heatmap(image, mask, alpha=0.45):
     """Superpose la carte (palette bleu -> rouge) à la radiographie.
     Renvoie une PIL.Image 224x224."""
-    if isinstance(image, (bytes, bytearray)):
-        base = Image.open(BytesIO(image))
-    elif isinstance(image, Image.Image):
-        base = image
-    else:
-        base = Image.open(image)
-    base = np.asarray(base.convert("RGB").resize((224, 224)), dtype=np.float32)
+    # Même chargement que pour l'analyse (rotation EXIF, PNG 16 bits, RGB) et même
+    # redimensionnement que le prétraitement : la carte se superpose à ce que voit le modèle.
+    base = load_image(bytes(image) if isinstance(image, bytearray) else image)
+    base = np.asarray(base.resize((224, 224), Image.Resampling.BILINEAR), dtype=np.float32)
     m = Image.fromarray((mask * 255).astype("uint8")).resize((224, 224), Image.BICUBIC)
     m = np.asarray(m, dtype=np.float32) / 255.0
     couleur = np.stack(

@@ -43,6 +43,10 @@ def creer_app(max_requests=3, window_seconds=60, auth_max_requests=None):
     def register():
         return {"ok": True}
 
+    @app.post("/explain")
+    def explain():
+        return {"ok": True}
+
     return app
 
 
@@ -103,6 +107,7 @@ def test_application_reelle_a_les_en_tetes_de_securite():
     response = TestClient(app).get("/health")
     assert response.headers["x-content-type-options"] == "nosniff"
 
+
 def test_auth_login_a_sa_propre_limite():
     client = TestClient(creer_app(max_requests=100, auth_max_requests=2))
     assert client.post("/auth/login").status_code == 200
@@ -141,6 +146,30 @@ def test_depassement_de_la_limite_sur_report_renvoie_429():
     response = client.post("/report")
     assert response.status_code == 429
     assert int(response.headers["retry-after"]) >= 1
+
+
+def test_explain_depassement_de_la_limite_renvoie_429():
+    client = TestClient(creer_app(max_requests=3))
+    for _ in range(3):
+        assert client.post("/explain").status_code == 200
+    response = client.post("/explain")
+    assert response.status_code == 429
+    assert int(response.headers["retry-after"]) >= 1
+
+
+def test_explain_partage_le_meme_compteur_que_predict_et_report():
+    client = TestClient(creer_app(max_requests=3))
+    assert client.post("/predict").status_code == 200
+    assert client.post("/explain").status_code == 200
+    assert client.post("/report").status_code == 200
+    assert client.post("/explain").status_code == 429
+
+
+def test_explain_est_dans_les_chemins_limites():
+    # Garde-fou : si quelqu'un retire /explain de la liste, ce test échoue.
+    from security import API_RATE_LIMITED_PATHS
+
+    assert "/explain" in API_RATE_LIMITED_PATHS
 
 
 def test_blocage_report_ne_bloque_pas_auth_login():
