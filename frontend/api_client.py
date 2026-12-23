@@ -54,7 +54,8 @@ def get(chemin: str, timeout: float | None = None):
 
 
 def post_fichier(chemin: str, nom_fichier: str, octets: bytes, type_mime: str, timeout: float,
-                 entetes_supplementaires: dict | None = None):
+                 entetes_supplementaires: dict | None = None,
+                 donnees: dict | None = None):
     """POST multipart authentifié (image). Renvoie la réponse ou un message d'erreur (str)."""
     entetes = _en_tetes()
     if entetes_supplementaires:
@@ -64,6 +65,7 @@ def post_fichier(chemin: str, nom_fichier: str, octets: bytes, type_mime: str, t
             f"{API_URL}{chemin}",
             files={"file": (nom_fichier, octets, type_mime)},
             headers=entetes,
+            data=donnees,
             timeout=timeout,
         )
     except requests.exceptions.ConnectionError:
@@ -83,3 +85,16 @@ def post_json_public(chemin: str, donnees: dict):
         return requests.post(f"{API_URL}{chemin}", json=donnees, timeout=API_TIMEOUT)
     except requests.exceptions.RequestException:
         return None
+
+
+def patch_json(chemin: str, donnees: dict):
+    """PATCH JSON authentifié. Renvoie la réponse ou un message d'erreur (str)."""
+    try:
+        reponse = requests.patch(
+            f"{API_URL}{chemin}", json=donnees, headers=_en_tetes(), timeout=API_TIMEOUT,
+        )
+    except requests.exceptions.RequestException:
+        return "Erreur de communication avec le serveur. Réessaie."
+    if reponse.status_code == 401:
+        return _traiter_401(reponse)
+    return reponse

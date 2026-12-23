@@ -24,7 +24,9 @@ logger = logging.getLogger("pulmovision")
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent"
 MODELE_PAR_DEFAUT = "gemini-flash-latest"
-DELAI_SECONDES = 60.0
+MODELE_DE_REPLI = "gemini-flash-lite-latest"  # essayé si le premier échoue
+DELAI_SECONDES = 25.0  # par essai
+CODES_A_REESSAYER = {404, 429, 500, 502, 503, 504}
 LONGUEUR_MAX = 3000
 TAILLE_IMAGE_MAX = 1024
 
@@ -36,7 +38,7 @@ STATUTS_FR = {"pending": "en attente de relecture",
 
 TEXTE_SECOURS = (
     "Le compte rendu rédigé automatiquement n'a pas pu être généré. "
-    "Le résultat du modèle figure dans le tableau ci-dessus et doit être interprété "
+    "Le résultat du modèle figure dans la conclusion de ce rapport et doit être interprété "
     "par un médecin."
 )
 
@@ -94,26 +96,35 @@ def generer_compte_rendu(label: str, confidence: float, statut: str | None = Non
     if not cle:
         return None
     modele = os.getenv("GEMINI_MODEL", MODELE_PAR_DEFAUT)
+    modeles = list(dict.fromkeys([modele, MODELE_DE_REPLI]))  # sans doublon
     try:
         parties = [{"text": _consigne(label, confidence, statut, image is not None)}]
         if image is not None:
             parties.append({"inline_data": {"mime_type": "image/jpeg",
                                             "data": _image_base64(image)}})
-        reponse = httpx.post(
-            URL.format(modele=modele),
-            headers={"x-goog-api-key": cle},
-            json={"contents": [{"parts": parties}]},
-            timeout=DELAI_SECONDES,
-        )
-        reponse.raise_for_status()
-        morceaux = reponse.json()["candidates"][0]["content"]["parts"]
-        texte = "".join(p.get("text", "") for p in morceaux).strip()
-        if not texte:
-            raise ValueError("Réponse vide")
-        return texte[:LONGUEUR_MAX]
     except Exception as erreur:
-        # Type et code HTTP seulement : le message complet pourrait contenir la clé.
-        code = getattr(getattr(erreur, "response", None), "status_code", None)
-        logger.warning("Compte rendu Gemini indisponible (%s, code HTTP %s)",
-                       type(erreur).__name__, code)
+        logger.warning("Compte rendu Gemini indisponible (%s)", type(erreur).__name__)
         return TEXTE_SECOURS
+
+    for nom in modeles:
+        try:
+            reponse = httpx.post(
+                URL.format(modele=nom),
+                headers={"x-goog-api-key": cle},
+                json={"contents": [{"parts": parties}]},
+                timeout=DELAI_SECONDES,
+            )
+            reponse.raise_for_status()
+            morceaux = reponse.json()["candidates"][0]["content"]["parts"]
+            texte = "".join(p.get("text", "") for p in morceaux).strip()
+            if not texte:
+                raise ValueError("Réponse vide")
+            return texte[:LONGUEUR_MAX]
+        except Exception as erreur:
+            # Type et code HTTP seulement : le message complet pourrait contenir la clé.
+            code = getattr(getattr(erreur, "response", None), "status_code", None)
+            logger.warning("Compte rendu Gemini indisponible (%s, code HTTP %s, modèle %s)",
+                           type(erreur).__name__, code, nom)
+            if code is not None and code not in CODES_A_REESSAYER:
+                break  # clé ou requête refusée : un autre modèle n'y changera rien
+    return TEXTE_SECOURS

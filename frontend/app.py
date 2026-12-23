@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import os
@@ -11,6 +12,7 @@ import streamlit.components.v1 as components
 from PIL import Image
 
 import api_client
+from review_ui import donnees_rapport, section_relecture
 from ui_commun import (
     CSS,
     INITIALES,
@@ -298,6 +300,7 @@ def exporter_rapport(fichier, cle: str) -> None:
                     fichier.type,
                     120,
                     entetes_supplementaires=entetes_gemini(),
+                    donnees=donnees_rapport(cle),
                 )
                 if isinstance(r, str):
                     st.error(r)
@@ -636,6 +639,7 @@ def page_analyse() -> None:
                     )
                     resultat_affiche = True
                     exporter_rapport(fichier, cle)
+                    section_relecture(analyse)
                 elif not lancer:
                     st.caption("Clique sur « Lancer l'analyse » pour obtenir la prédiction.")
 

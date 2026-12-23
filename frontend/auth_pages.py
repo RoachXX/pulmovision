@@ -32,7 +32,8 @@ def page_accueil() -> None:
         """),
         unsafe_allow_html=True,
     )
-    col1, col2 = st.columns(2)
+    st.markdown('<div style="height: 1.5rem"></div>', unsafe_allow_html=True)
+    col1, col2 = st.columns(2, gap="large")
     with col1:
         if st.button("Se connecter", type="primary", width="stretch", key="accueil_login"):
             _aller("auth", "connexion")
@@ -53,6 +54,9 @@ def page_auth() -> None:
         st.markdown(f'<div class="pv-soon">{esc(message)}</div>', unsafe_allow_html=True)
         st.session_state.pop("message", None)
 
+    # Le mode doit être changé avant la création du sélecteur.
+    if "auth_mode_suivant" in st.session_state:
+        st.session_state["auth_mode"] = st.session_state.pop("auth_mode_suivant")
     st.session_state.setdefault("auth_mode", "connexion")
     mode = st.segmented_control(
         "Accès",
@@ -82,7 +86,7 @@ def page_auth() -> None:
                 st.rerun()
             else:
                 st.session_state["message"] = "Compte créé. Connecte-toi maintenant."
-                st.session_state["auth_mode"] = "connexion"
+                st.session_state["auth_mode_suivant"] = "connexion"
                 st.rerun()
         elif reponse.status_code == 429:
             st.error("Trop de requêtes. Réessaie dans un instant.")
@@ -91,6 +95,9 @@ def page_auth() -> None:
                 detail = reponse.json().get("detail", "Opération impossible.")
             except Exception:
                 detail = "Opération impossible."
+            # Une erreur de validation est une liste qui contient la saisie : ne pas l'afficher.
+            if not isinstance(detail, str):
+                detail = "Saisie invalide : vérifie l'e-mail et le mot de passe (8 caractères minimum)."
             st.error(detail)
 
     st.markdown(bloc_footer(), unsafe_allow_html=True)
