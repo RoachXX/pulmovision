@@ -2,12 +2,15 @@
 
 Schéma commun à toute l'équipe (figé au jour 1 ; toute modification passe par la PO) :
 
-    users     identifiant, e-mail (unique), mot de passe haché, date de création
+    users     identifiant, e-mail (unique), mot de passe haché, date de création, prénom, nom
     analyses  identifiant, utilisateur, date, verdict du modèle, probabilité, statut,
               verdict corrigé, date de la décision
+    password_resets
+              utilisateur, empreinte du jeton (jamais le jeton), expiration, date d'utilisation
 
 Règles :
-- seuls les RÉSULTATS sont enregistrés : jamais d'image, jamais de donnée nominative ;
+- pour les analyses, seuls les RÉSULTATS sont enregistrés : jamais d'image ni de donnée patient ;
+- le compte du médecin contient son prénom et son nom, pour l'affichage ;
 - toutes les requêtes SQL sont paramétrées (jamais de texte saisi concaténé dans une requête) ;
 - le fichier de la base n'est jamais versionné (voir .gitignore).
 
@@ -33,7 +36,9 @@ CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     email         TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    prenom        TEXT NOT NULL DEFAULT '',
+    nom           TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS analyses (
@@ -49,6 +54,14 @@ CREATE TABLE IF NOT EXISTS analyses (
 );
 
 CREATE INDEX IF NOT EXISTS idx_analyses_user_date ON analyses (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users (id),
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    used_at    TEXT
+);
 """
 
 _chemins_initialises = set()
@@ -70,6 +83,11 @@ def connexion():
     try:
         if str(chemin) not in _chemins_initialises:
             conn.executescript(SCHEMA)
+            # Base créée avant l'ajout du nom et du prénom : on ajoute les colonnes.
+            colonnes = {c["name"] for c in conn.execute("PRAGMA table_info(users)")}
+            for colonne in ("prenom", "nom"):
+                if colonne not in colonnes:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {colonne} TEXT NOT NULL DEFAULT ''")
             _chemins_initialises.add(str(chemin))
         yield conn
         conn.commit()
