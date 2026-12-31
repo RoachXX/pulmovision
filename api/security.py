@@ -38,7 +38,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 # ------------------------------------------------------------- limitation des requêtes
-AUTH_RATE_LIMITED_PATHS = {"/auth/login", "/auth/register"}
+AUTH_RATE_LIMITED_PATHS = {
+    "/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password",
+}
 API_RATE_LIMITED_PATHS = {"/predict", "/report", "/explain"}
 DEFAULT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX", "20"))
 DEFAULT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW", "60"))

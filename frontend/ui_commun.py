@@ -285,7 +285,6 @@ def bloc_footer() -> str:
       </div>
       <div class="bottom">
         <span>© 2026 PulmoVision · Université Cadi Ayyad · FST Marrakech</span>
-        <span>Les résultats ne constituent pas un diagnostic.</span>
       </div>
     </div>
     """)

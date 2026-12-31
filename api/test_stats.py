@@ -6,7 +6,7 @@ Lancement depuis le dossier api/ :
 
 import pytest
 
-from db import connexion
+from db import connexion, maintenant
 from stats_service import calculer
 
 
@@ -87,4 +87,26 @@ def test_analyses_par_semaine_avec_semaines_vides(creer_utilisateur, ajouter_ana
         {"debut": "2026-11-30", "nombre": 2},
         {"debut": "2026-12-07", "nombre": 0},
         {"debut": "2026-12-14", "nombre": 1},
+    ]
+
+def test_la_periode_limite_les_statistiques(creer_utilisateur, ajouter_analyse):
+    user = creer_utilisateur()
+    ajouter_analyse(user, label="normal", created_at=maintenant())
+    ajouter_analyse(user, label="pneumonia", created_at="2020-01-06T09:00:00+00:00")
+    assert calculer(user)["total"] == 2
+    recent = calculer(user, 7)
+    assert recent["total"] == 1
+    assert recent["repartition"] == {"normal": 1, "pneumonia": 0}
+    assert recent["proba_moyenne"] == pytest.approx(0.9)
+    assert recent["detail_semaines"][0]["normal"] == 1
+
+
+def test_analyses_par_jour_avec_jours_vides(creer_utilisateur, ajouter_analyse):
+    user = creer_utilisateur()
+    ajouter_analyse(user, label="normal", created_at="2026-12-01T08:00:00+00:00")
+    ajouter_analyse(user, label="pneumonia", created_at="2026-12-03T10:00:00+00:00")
+    assert calculer(user)["detail_jours"] == [
+        {"debut": "2026-12-01", "normal": 1, "pneumonia": 0},
+        {"debut": "2026-12-02", "normal": 0, "pneumonia": 0},
+        {"debut": "2026-12-03", "normal": 0, "pneumonia": 1},
     ]

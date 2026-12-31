@@ -170,3 +170,14 @@ def test_limitation_du_login_429(sans_surcharge):
         "/auth/login", json={"email": "imane@example.com", "password": "motdepasse123"}
     )
     assert reponse.status_code == 429
+
+
+def test_nom_et_prenom_enregistres_puis_modifies(sans_surcharge):
+    corps = {"email": "nom@example.com", "password": "motdepasse123", "prenom": "Imane", "nom": "Test"}
+    assert client.post("/auth/register", json=corps).status_code == 200
+    login = client.post("/auth/login", json={"email": corps["email"], "password": corps["password"]}).json()
+    assert (login["prenom"], login["nom"]) == ("Imane", "Test")
+    entete = {"Authorization": f"Bearer {login['access_token']}"}
+    reponse = client.put("/auth/profile", json={"prenom": "Sara", "nom": "Essai"}, headers=entete)
+    assert reponse.json() == {"prenom": "Sara", "nom": "Essai"}
+    assert client.put("/auth/profile", json={"prenom": "X", "nom": "Y"}).status_code == 401

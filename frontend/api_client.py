@@ -18,10 +18,14 @@ _SESSION_EXPIREE = "Session expirée : reconnecte-toi."
 CLES_SESSION_UTILISATEUR = (
     "jeton",
     "utilisateur_email",
+    "prenom",
+    "nom",
     "gemini_cle",
     "analyse",
     "rapport",
     "carte",
+    "fichier",
+    "retour",
 )
 
 
@@ -100,6 +104,19 @@ def post_json_public(chemin: str, donnees: dict):
         return requests.post(f"{API_URL}{chemin}", json=donnees, timeout=API_TIMEOUT)
     except requests.exceptions.RequestException:
         return None
+
+
+def put_json(chemin: str, donnees: dict):
+    """PUT JSON authentifié. Renvoie la réponse ou un message d'erreur (str)."""
+    try:
+        reponse = requests.put(
+            f"{API_URL}{chemin}", json=donnees, headers=_en_tetes(), timeout=API_TIMEOUT,
+        )
+    except requests.exceptions.RequestException:
+        return "Erreur de communication avec le serveur. Réessaie."
+    if reponse.status_code == 401:
+        return _traiter_401(reponse)
+    return reponse
 
 
 def patch_json(chemin: str, donnees: dict):

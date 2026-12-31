@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PulmoVision — Espace médecin</title>
+<script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem('pv-prefs-2')||'{}').apparence||'clair'}catch(e){document.documentElement.dataset.theme='clair'}</script>
+<link rel="stylesheet" href="polices.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="fond"></div><canvas id="ciel"></canvas><div class="aurore a"></div><div class="aurore b"></div>
+<div class="app">
+<aside>
+  <button id="replier" aria-label="Replier la barre latérale"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+  <div class="logo"><span class="embleme"><img src="logo.png" alt=""></span><span class="txt">Pulmo<i>Vision</i><small>Imagerie · IA</small></span></div>
+  <nav><span id="curseur"></span><button data-v="analyse" class=on title="Analyse"><span class="tuile"><svg class="i" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg></span><span class="txt">Analyse<small>Lecture 3D</small></span><em id="n-analyse"></em></button><button data-v="historique" title="Historique"><span class="tuile"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="txt">Historique<small>Vos examens</small></span><em id="n-historique"></em></button><button data-v="tableau" title="Tableau de bord"><span class="tuile"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="txt">Tableau de bord<small>Activité</small></span><em id="n-tableau"></em></button><button data-v="parametres" title="Paramètres"><span class="tuile"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span class="txt">Paramètres<small>Compte rendu</small></span><em id="n-parametres"></em></button></nav>
+  <div class="suivi carte-s"><div class="orbe"><i></i><i></i><i></i></div><div class="txt"><b id="attente">0</b><small>à relire</small></div></div>
+  <div class="menu-deco" id="menu-deco" hidden><button type="button" class="btn" data-deco>Se déconnecter</button></div>
+  <div class="profil" id="profil" tabindex="0" role="button" aria-label="Menu du compte"><span class="av"></span><div class="txt"><b></b><small></small></div></div>
+</aside>
+
+<main>
+<header class="barre-haut">
+  <h1 id="titre"></h1>
+  <button class="cherche-g" id="ouvrir-cmd"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><span>Rechercher ou lancer une action</span><kbd>Ctrl K</kbd></button>
+  <div class="heure"><b id="hh"></b><small id="jj"></small></div>
+  <button class="rond" id="cloche" title="Analyses à relire"><svg class="i" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><em id="pastille"></em></button>
+  <button class="rond" id="plein" title="Plein écran"><svg class="i" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>
+  <div class="notifs" id="notifs" hidden></div>
+</header>
+
+<section class="vue on" id="analyse">
+  <div class="etapes"><div class="on"><b>1</b>Import</div><div><b>2</b>Analyse</div><div><b>3</b>Relecture</div></div>
+  <div class="scene-g">
+    <div class="poste">
+      <label id="zone" tabindex="0">
+        <span class="sol"></span><span class="anneaux"><i></i><i></i><i></i></span>
+        <canvas id="holo3d" aria-label="Hologramme 3D, faites glisser pour tourner"></canvas>
+        <span class="marq"><i></i><b>Zone A</b></span><span class="marq"><i></i><b>Zone B</b></span><span class="marq"><i></i><b>Zone C</b></span>
+        <svg class="onde-s" viewBox="0 0 400 26" preserveAspectRatio="none"><path pathLength="700" d="M0 13H70l8-4 8 4h20l6 9 9-21 9 16 6-4h60l8-4 8 4h20l6 9 9-21 9 16 6-4H400"/></svg>
+        <span class="lecture" id="lecture"></span>
+        <span id="holo"><span class="corps"><img id="holoimg" src="poumons.webp" alt="Poumons en 3D">
+          <span class="spot" style="left:30%;top:54%"></span><span class="spot" style="left:71%;top:66%"></span><span class="spot" style="left:61%;top:23%"></span></span></span>
+        <span class="puce3d q1" hidden><small>Modèle</small>Vision Transformer</span>
+        <span class="puce3d q2" hidden><small>Formats</small>PNG · JPEG</span>
+        <span class="puce3d q3" hidden><small>Mode</small>Démonstration</span>
+        <span class="hud h1"></span><span class="hud h2"></span><span class="hud h3"></span><span class="hud h4"></span>
+        <p id="invite"><span><svg class="i" viewBox="0 0 24 24"><path d='M12 16V4M7 9l5-5 5 5M4 20h16'/></svg><b>Déposer une radiographie</b></span></p><span class="pipeline" id="pipeline"><i>Image</i><i>Patchs</i><i>ViT</i><i>Verdict</i></span>
+        <span class="balai"></span>
+        <input type="file" id="fichier" accept="image/png,image/jpeg" hidden>
+      </label>
+      <div class="outils" id="outils">
+        <button type="button" class="on" data-m="3d" data-t="Hologramme 3D"><svg class="i" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg></button>
+        <button type="button" data-m="img" data-t="Image"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 16l-5-5L5 21"/></svg></button>
+        <button type="button" id="bscan" class="on" data-t="Balayage"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18M5 7V5h4M15 5h4v2M5 17v2h4M15 19h4v-2"/></svg></button>
+        <button type="button" id="beclat" data-t="Éclater"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg></button>
+        <button type="button" id="breset" data-t="Recentrer"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg></button>
+        <label data-t="Coupe"><input type="range" id="coupe" min="0" max="100" value="100" aria-label="Coupe"></label>
+      </div>
+      <div class="btns"><button class="btn p" id="lancer" disabled>Lancer l'analyse</button><button class="btn" id="exemple">✦ Démonstration</button></div>
+    </div>
+    <div class="carte" id="resultat"></div>
+  </div>
+  <div class="carte r3d" id="chaleur" hidden style="margin-bottom:20px">
+    <h2>Carte de chaleur <small class="puce-sim" id="c-sim" hidden>simulée</small></h2>
+    <div id="c-avant"><p class="note3d">Zones de l'image qui ont le plus influencé la décision du modèle. La carte est calculée à la demande (quelques secondes).</p><div class="btns" style="justify-content:center"><button type="button" class="btn p" id="generer">Générer la carte de chaleur</button></div></div>
+    <div id="c-apres"><div class="modes"><button type="button" class="btn on" data-v3="1">Radio 3D</button><button type="button" class="btn" data-v3="2">Relief 3D</button><button type="button" class="btn" data-v3="0">Comparer 2D</button></div>
+    <div id="vue3"><canvas id="c3" aria-label="Radiographie en 3D avec zones en rouge, faites glisser pour tourner"></canvas><canvas id="c4" aria-label="Carte de chaleur en relief 3D, faites glisser pour tourner"></canvas><span id="trait" role="separator" aria-label="Balayage"></span><em class="av">Original</em><em class="ap">Carte</em></div>
+    <p class="note3d">Effet 3D tiré de la luminosité de la radio, pas une reconstruction anatomique.</p>
+    <div id="compar" aria-label="Comparer l'image d'origine et la carte de chaleur">
+      <canvas id="co" width="640" height="480"></canvas><canvas id="cc" width="640" height="480"></canvas><span id="poignee"></span>
+    </div>
+    <div class="reglage"><label class="note-rot">Rotation <input type="range" id="rot3" value="50" min="0" max="100"></label><label><span id="lpos">Balayage</span> <input type="range" id="pos" value="50" min="0" max="100"></label><label>Intensité <input type="range" id="force" value="70" min="10" max="100"></label></div>
+    <div class="legende-c"><span>Influence faible</span><i></i><span>Influence forte</span></div>
+    <p class="note-douce" id="avis-carte" hidden></p>
+    <div class="btns" style="justify-content:center"><button type="button" class="btn" id="dl-carte">Télécharger la carte (PNG)</button></div></div>
+  </div>
+  <div class="film-t"><h2>Derniers examens</h2><button class="btn" id="tout">Tout voir</button></div>
+  <div class="film" id="film"></div>
+</section>
+
+<section class="vue" id="historique">
+  <div class="h-kpis" id="h-kpis"></div>
+  <div class="h-outils">
+    <label class="h-cherche"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="cherche" placeholder="Rechercher…" aria-label="Rechercher"></label>
+    <div class="h-groupe"><button class="puce on" data-f="">Toutes</button><button class="puce" data-f="Normal">Normal</button><button class="puce" data-f="Pneumonie">Pneumonie</button></div>
+    <select id="h-statut" aria-label="Statut"><option value="">Tous les statuts</option><option>En attente</option><option>Validée</option><option>Corrigée</option></select>
+    <select id="h-tri" aria-label="Trier"><option value="r">Plus récentes</option><option value="a">Plus anciennes</option><option value="p">Probabilité la plus haute</option></select>
+    <button class="btn" id="h-csv">⭳ Exporter CSV</button>
+  </div>
+  <div id="liste"></div>
+</section>
+
+<section class="vue" id="tableau">
+  <div class="d-barre"><div class="d-per" role="group" aria-label="Période"><button type="button" data-j="7">7 jours</button><button type="button" data-j="30">30 jours</button><button type="button" data-j="9999" class="on">Tout</button></div><span class="puce-sim">Vos analyses enregistrées</span></div>
+  <div class="h-kpis" id="d-kpis"></div>
+  <div class="d-grille">
+    <div class="d-carte d-large"><div class="d-tete"><h2 id="d-titre">Analyses par semaine</h2><div class="d-per" role="group" aria-label="Regroupement"><button type="button" data-g="jour">Par jour</button><button type="button" data-g="semaine" class="on">Par semaine</button></div><div class="d-leg"><span><i style="background:#199e8f"></i>Normal</span><span><i style="background:#e0566a"></i>Pneumonie</span></div></div><div id="d-barres"></div><details><summary>Voir les chiffres</summary><table id="d-table"></table></details></div>
+    <div class="d-carte"><div class="d-tete"><h2>Répartition</h2></div><div id="d-anneau"></div><div id="d-rep"></div></div>
+    <div class="d-carte d-large"><div class="d-tete"><h2>À relire en priorité</h2><button type="button" class="d-lien" id="d-tout">Voir l'historique →</button></div><div id="d-relire"></div></div>
+    <div class="d-carte"><div class="d-tete"><h2>État de la relecture</h2></div><div id="d-statuts"></div></div>
+  </div>
+  <div id="d-bulle" role="tooltip" hidden></div>
+</section>
+
+<section class="vue" id="parametres">
+  <div class="s-grille">
+    <div class="s-carte s-profil s-large">
+      <div class="s-anneau"><div class="p-av" id="p-av"></div></div>
+      <div><b id="p-nom-vu"></b><small id="p-role-vu"></small></div>
+      <span class="s-badge"><i></i>Session active</span><button type="button" class="btn" data-deco>Se déconnecter</button>
+    </div>
+
+    <div class="s-carte" style="--h1:#7B2FF7;--h2:#D63A8C">
+      <div class="s-tete"><span class="s-ic"><svg viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M6 6l1.5 1.5M16.5 16.5L18 18M6 18l1.5-1.5M16.5 7.5L18 6M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></span><div><h2>Thème</h2><small>Apparence claire ou sombre</small></div></div>
+      <div class="s-themes" id="p-theme">
+        <button type="button" data-th="clair"><span class="s-ap s-jour"><i></i><i></i><i></i></span>☀ Clair</button>
+        <button type="button" data-th="sombre"><span class="s-ap s-nuit"><i></i><i></i><i></i></span>☾ Sombre</button>
+      </div>
+    </div>
+
+    <div class="s-carte" style="--h1:#FF6B6B;--h2:#FFB03A">
+      <div class="s-tete"><span class="s-ic"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2.500 1.500-2.500h2.500a3.500 3.500 0 0 0 3.500-3.500C21 7 17 3 12 3zM7.5 11h.01M10 7h.01M15 7h.01"/></svg></span><div><h2>Palette</h2><small>Menu, bannières et boutons</small></div></div>
+      <div class="s-palettes" id="p-accent">
+        <button type="button" data-a="marine" style="--g:linear-gradient(135deg,#06192C,#11426D 60%,#1F6A9E)"><i></i>Marine</button>
+        <button type="button" data-a="ocean" style="--g:linear-gradient(135deg,#1F6A9E,#2CAA9C)"><i></i>Océan</button>
+        <button type="button" data-a="aurore" style="--g:linear-gradient(135deg,#6A2CF5,#E0447C)"><i></i>Aurore</button>
+        <button type="button" data-a="soleil" style="--g:linear-gradient(135deg,#C2255C,#F08C00)"><i></i>Soleil</button>
+        <button type="button" data-a="jade" style="--g:linear-gradient(135deg,#065F63,#12B886)"><i></i>Jade</button>
+        <button type="button" data-a="cosmos" style="--g:linear-gradient(135deg,#1B2A8F,#8B5CF6)"><i></i>Cosmos</button>
+      </div>
+    </div>
+
+    <div class="s-carte s-large" style="--h1:#1B3FB5;--h2:#3FC0EA">
+      <div class="s-tete"><span class="s-ic"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg></span><div><h2>Carte de chaleur</h2><small>Vue et intensité appliquées à chaque analyse</small></div></div>
+      <div class="s-vues" id="p-vue">
+        <button type="button" data-v="1"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg><b>Radio 3D</b><small>Volume de points</small></button>
+        <button type="button" data-v="2"><svg viewBox="0 0 24 24"><path d="M2 19l6-10 4 6 3-4 7 8z"/></svg><b>Relief 3D</b><small>Zones en hauteur</small></button>
+        <button type="button" data-v="0"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4"/></svg><b>2D</b><small>Image à plat</small></button>
+      </div>
+      <label class="s-intensite"><span><b>Intensité des zones</b><output id="p-int-vu">70 %</output></span><input type="range" id="p-int" min="10" max="100"></label>
+    </div>
+
+    <div class="s-carte" style="--h1:#0E9C8A;--h2:#2FD3A6">
+      <div class="s-tete"><span class="s-ic"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><div><h2>Confort</h2><small>Mouvement et espace de travail</small></div></div>
+      <label class="p-ligne"><span><b>Animations d'arrière-plan</b><small>Particules et halos lumineux</small></span><input type="checkbox" class="p-int" id="p-anim"></label>
+      <label class="p-ligne"><span><b>Barre latérale réduite</b><small>Plus de place pour les images</small></span><input type="checkbox" class="p-int" id="p-replie"></label>
+    </div>
+
+    <div class="s-carte" style="--h1:#2F6BE0;--h2:#0E9C8A">
+      <div class="s-tete"><span class="s-ic"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg></span><div><h2>Données</h2><small>Export et remise à zéro</small></div></div>
+      <div class="p-ligne"><span><b>Exporter l'historique</b><small>Toutes les analyses au format CSV</small></span><button type="button" class="btn" id="p-csv">⭳ Exporter</button></div>
+      <div class="p-ligne"><span><b>Réinitialiser les préférences</b><small>Revenir aux réglages d'origine</small></span><button type="button" class="btn p-danger" id="p-raz">Réinitialiser</button></div>
+    </div>
+
+    <div class="s-carte s-ia s-large">
+      <div class="s-tete"><span class="s-ic"><svg viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4"/></svg></span><div><h2>Compte rendu par IA</h2><small>Rédaction assistée avec Gemini</small></div><span class="p-etat" id="p-etat">Inactif</span></div>
+      <p class="p-info" id="avis-envoi"></p>
+      <div class="champ"><input type="password" id="cle" placeholder="Clé API Gemini" autocomplete="off" aria-label="Clé API Gemini"><button class="btn" id="oeil">Afficher</button></div>
+      <div class="btns"><button class="btn p" id="garder">Activer la clé</button><button class="btn" id="oter">Supprimer</button></div>
+      <p id="etatcle" class="p-info">Aucune clé : le rapport sera généré sans compte rendu. La clé n'est jamais enregistrée.</p>
+    </div>
+  </div>
+</section>
+
+
+</main>
+<footer class="pied">
+  <div class="fgd">
+    <div><div class="fw"><img src="logo.png" alt="Logo PulmoVision"><span>Pulmo<i>Vision</i><small>Imagerie · IA</small></span></div><p>Outil d'aide à l'analyse de radiographies thoraciques par intelligence artificielle. Prototype à visée pédagogique.</p></div>
+    <div><h4>Outil</h4><ul><li><button data-go="analyse">Analyse</button></li><li><button data-go="historique">Historique</button></li><li><button data-go="tableau">Tableau de bord</button></li></ul></div>
+    <div><h4>Le projet</h4><ul><li>Module Agile Project Management</li><li>Cycle ingénieur · 2026-2027</li><li>Modèle Vision Transformer</li></ul></div>
+    <div><h4>Établissement</h4><ul><li>Université Cadi Ayyad</li><li>Faculté des Sciences et Techniques</li><li>Marrakech, Maroc</li></ul></div>
+  </div>
+  <div class="bas"><span>© 2026 PulmoVision · Université Cadi Ayyad · FST Marrakech</span></div>
+</footer>
+</div>
+<dialog id="detail"><h2 style="margin-bottom:10px">Détail de l'analyse</h2><dl></dl><form method="dialog" class="btns"><button class="btn p">Fermer</button><button type="button" class="btn" id="d-val">Valider</button><button type="button" class="btn" id="d-cor">Corriger</button></form></dialog>
+<div id="toast" role="status"></div>
+<dialog id="cmd"><input id="cmd-q" placeholder="Que voulez-vous faire ?" autocomplete="off"><div id="cmd-l"></div></dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
