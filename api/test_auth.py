@@ -130,8 +130,8 @@ def test_jeton_sans_secret_echec_clair(sans_surcharge, monkeypatch):
         )
 
 
-def test_absence_de_jeton_401_sur_predict_et_report(sans_surcharge):
-    for chemin in ("/predict", "/report"):
+def test_absence_de_jeton_401_sur_predict_report_et_explain(sans_surcharge):
+    for chemin in ("/predict", "/report", "/explain"):
         reponse = client.post(
             chemin,
             files={"file": ("radio.png", b"contenu", "image/png")},

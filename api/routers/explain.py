@@ -5,7 +5,6 @@ La carte montre la zone la plus influente pour le modèle ; ce n'est PAS une loc
 certaine de lésion ni un diagnostic.
 
 Erreurs : 400 image refusée, 413 fichier trop volumineux, 503 modèle indisponible, 500 erreur interne.
-L'authentification (US11) s'ajoutera ici avec une seule dépendance sur la route.
 """
 
 import logging
